@@ -939,8 +939,14 @@ classdef nstColl < handle
         
         
         function [psth, histSignal, psthResult] = psthGLM(nstCollObj, basisWidth,history,fitType,selectorArray,minTime,maxTime,sampleRate)
-            if(nargin<8)
-                sampleRate = 1/basisWidth;
+            % sampleRate is the sample rate of the unit-pulse basis. It
+            % defaults to the collection's sample rate, so each pulse is
+            % square on the collection's time grid. (The old default,
+            % 1/basisWidth, gave one sample per pulse; it had no effect
+            % while generateUnitImpulseBasis forced 1000 Hz, but after
+            % that guard was fixed it made the GLM PSTH diverge.)
+            if(nargin<8 || isempty(sampleRate))
+                sampleRate = nstCollObj.sampleRate;
             end
             if(nargin<7 || isempty(maxTime))
                 maxTime=nstCollObj.maxTime;

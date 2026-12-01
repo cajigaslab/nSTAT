@@ -47,6 +47,33 @@ classdef testPsthGLMDefaultSampleRate < matlab.unittest.TestCase
                 'Mean GLM PSTH must match the empirical mean rate');
         end
 
+        function testDefaultMatchesBinCounts(tc)
+            % With square unit pulses, the Poisson GLM MLE in each bin is
+            % the bin count over (nTrials * binWidth): the histogram PSTH.
+            % A basis coarser than the collection grid makes the pulses
+            % overlap after resampling, and the per-bin rates move.
+            coll = testPsthGLMDefaultSampleRate.buildCollection();
+            w = 0.1;
+            p = coll.psthGLM(w);
+            edges = 0:w:1;
+            counts = zeros(1, numel(edges) - 1);
+            for k = 1:coll.numSpikeTrains
+                st = coll.getNST(k).spikeTimes(:)';
+                for i = 1:numel(edges) - 1
+                    counts(i) = counts(i) + sum(st >= edges(i) & st < edges(i+1));
+                end
+            end
+            expected = counts / (coll.numSpikeTrains * w);
+            centers = edges(1:end-1) + w/2;
+            got = zeros(size(expected));
+            for i = 1:numel(centers)
+                [~, idx] = min(abs(p.time - centers(i)));
+                got(i) = p.data(idx, 1);
+            end
+            tc.verifyEqual(got, expected, 'RelTol', 0.02, ...
+                'Each bin of the GLM PSTH must equal the histogram rate');
+        end
+
         function testDefaultEqualsCollectionRate(tc)
             coll = testPsthGLMDefaultSampleRate.buildCollection();
             pDefault = coll.psthGLM(0.1);

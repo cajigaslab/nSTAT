@@ -2,14 +2,50 @@
 
 ## Unreleased
 
+Corrected decoding toward a reach target (results change), and hardening of
+the release gate.
+
+### Reach-target decoding
+
+Affects `PPAF.PPDecodeFilter`, `PPAF.PPDecodeFilterLinear`,
+`PPHF.PPHybridFilter` and `PPHF.PPHybridFilterLinear`, only when a target
+`yT` is given. Decoding without a target does not change for constant `A`
+and `Q`.
+
+- **The pull toward the target counts once.** Each prediction used the
+  transition matrix `B`, which already holds the pull toward the target, and
+  then added the pull and its covariance again. The prior given the target
+  left out `A`. Three decoders used the first slice of `B` and the last
+  slice of `QT` in every step, the fourth used the slices of the step
+  before. The error dates from 2013. All four now use the equations of
+  Srinivasan et al. (2006) through one helper,
+  `nstat.decoding.internal.reachTargetTerms`.
+- **In paper Example 5 the target made decoding worse; now it helps.**
+  Position error (RMS) over 20 simulated reaches, from the nSTAT-python
+  version of the example: 1.07 cm with the target and 3.61 cm without it for
+  the adaptive filter (5.06 cm with the target before), 0.53 cm and 1.29 cm
+  for the hybrid filter until the hand arrives (4.39 cm before).
+- **New**: time-varying `A` and `Q` together with a target; a target for
+  only some models of a hybrid filter, `yT = {[], y}`; the hybrid filters
+  use every slice of a time-varying `Q` (they used the last one).
+- **Example 5C set-up** (`example05_decoding_ppaf_pphf`,
+  `HybridFilterExample`, `nSTATPaperExamples`): the hold noise is taken
+  within each hold, not across the reach between the two holds; only the
+  movement model has a target; the goal-directed decode runs until the hand
+  arrives. `HybridFilterExample` also gives both filters the same prior.
+- New test `testReachTargetDecoding` compares the four decoders with the
+  exact distribution of the path given the target. nSTAT-python has the same
+  correction.
+
+### Release gate
+
 Release-gate hardening, prompted by four separate things that went wrong
 during the v1.6.0 release: the gate rewrote this machine's system MATLAB
 `pathdef.m`, the first `.mltbx` build ballooned to ~500 MB from symlinked
 data, `toolboxOptions.m`'s `ToolboxVersion` never got bumped by
 `stamp_release` (stuck at 1.5.1 through v1.5.2), and the README figure
-gate failed from an unflagged MATLAB-version rendering change. No
-numerical/behavioral change to the toolbox itself -- this is entirely
-release/CI tooling.
+gate failed from an unflagged MATLAB-version rendering change. This part
+is entirely release/CI tooling.
 
 - **Fixes #140** (`nSTAT_Install` rewrote the system `pathdef.m`): added a
   `SavePath` name-value option (default `true`, so interactive installs

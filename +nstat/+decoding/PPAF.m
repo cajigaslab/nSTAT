@@ -57,6 +57,9 @@ classdef PPAF
  if(nargin<9 || isempty(Pi0))
  Pi0 = zeros(ns,ns);
  end
+ if(nargin<8 || isempty(x0))
+ x0=zeros(size(A,2),1);
+ end
  if(nargin<10 || isempty(yT))
  yT=[];
  Amat = A;
@@ -65,56 +68,23 @@ classdef PPAF
  PiT = zeros(size(Q));
 
  else
-
- PitT= zeros(ns,ns,N); % Pi(t,T) in Srinivasan et al. 
- QT = zeros(ns,ns,N); % The noise covaraince given target observation (Q_t)
  if(estimateTarget==1)
- PitT(:,:,N)=Q; % Pi(T,T)=Pi_T + Q_T, setting PiT=0
- else
- PitT(:,:,N)=PiT+Q;
+ PiT = zeros(ns,ns); % the augmented state below holds an exact target
  end
- PhitT = zeros(ns,ns,N);% phi(t,T) - transition matrix from time T to t
- % PhiTt = zeros(ns,ns,N);% phi(T,t) - transition matrix from time t to T
- PhitT(:,:,N) = eye(ns,ns); % phi(T,T) = I
- B = zeros(ns,ns,N); % See Equation 2.21 in Srinivasan et. al
+ % FIX: x_t = B_t*x_{t-1} + f_t given the target, with f_t = G_t*yT. The old
+ % code added the pull of f_t to a prediction with B_t, so it counted twice.
+ [B, QT, G, x0, Pi0] = nstat.decoding.internal.reachTargetTerms(A, Q, N, x0, Pi0, yT, PiT);
 
- for n=N:-1:2
- invA=eye(size(A))/A;
- % state transition matrix
- PhitT(:,:,n-1)= invA*PhitT(:,:,n);
- % PhiTt(:,:,n)= A^(N-n);
-
- % Equation 2.16 in Srinivasan et al. Note there is a typo in the paper. 
- % This is the correct expression. The term Q_t-1 does not
- % need to be mulitplied by phi(t-1,t)
-
- PitT(:,:,n-1) = invA*PitT(:,:,n)*invA'+Q;
-
- if(n<=N)
- B(:,:,n) = A-(Q/PitT(:,:,n))*A; %Equation 2.21 in Srinivasan et. al
- QT(:,:,n) = Q-(Q/PitT(:,:,n))*Q';
- end
- end
- % PhiTt(:,:,1)= A^(N-1);
- B(:,:,1) = A-(Q/PitT(:,:,1))*A;
- QT(:,:,1) = Q-(Q/PitT(:,:,1))*Q';
  % See Equations 2.23 through 2.26 in Srinivasan et. al
  if(estimateTarget==1)
- % beta = [beta ;zeros(ns,C)];
  for n=1:N
- psi = B(:,:,n);
  if(n==N)
  gammaMat = eye(ns,ns);
  else
- gammaMat = (Q/PitT(:,:,n))*PhitT(:,:,n);
+ gammaMat = G(:,:,n);
  end
- Amat(:,:,n) = [psi,gammaMat;
+ Amat(:,:,n) = [B(:,:,n),gammaMat;
  zeros(ns,ns), eye(ns,ns)];
- % if(n>1)
- % tUnc(:,:,n) = tUnc(:,:,n-1)+PhiTt(:,:,n)*Q*PhiTt(:,:,n)';
- % else
- % tUnc(:,:,n) = PhiTt(:,:,n)*Q*PhiTt(:,:,n)'; 
- % end
  Qmat(:,:,n) = [QT(:,:,n), zeros(ns,ns);
  zeros(ns,ns) zeros(ns,ns)]; 
  end
@@ -123,15 +93,11 @@ classdef PPAF
  Amat = B;
  Qmat = QT;
  for n=1:N
- ft(:,n) = (Q/PitT(:,:,n))*PhitT(:,:,n)*yT;
+ ft(:,n) = G(:,:,n)*yT;
  end
 
  end
 
- end
-
- if(nargin<8 || isempty(x0))
- x0=zeros(size(A,2),1);
  end
 
  if(nargin<7)
@@ -153,18 +119,6 @@ classdef PPAF
  W_p = zeros( size(Amat,2),size(Amat,2), N+1 );
  W_u = zeros( size(Amat,2),size(Amat,2), N );
 
- if(~isempty(yT))
- if(det(Pi0)==0) % Assume x0 is known exactly
-
- else %else
- invPi0 = pinv(Pi0);
- invPitT= pinv(PitT(:,:,1));
- Pi0New = pinv(invPi0+invPitT);
- Pi0New(isnan(Pi0New))=0;
- x0New = Pi0New*(invPi0*x0+invPitT*PhitT(:,:,1)*yT);
- x0=x0New; Pi0 = Pi0New;
- end
- end
  if(~isempty(yT) && estimateTarget==1)
  x0= [x0;yT]; %simultaneous estimation of target requires state augmentation
 
@@ -174,16 +128,8 @@ classdef PPAF
  x_p(:,1)= Amat(:,:,1)*x0;
 
  else
- invPitT = pinv(PitT(:,:,1));
- % invPhitT = pinv(PhitT(:,:,1));
- invA = pinv(A);
- invPhi0T = pinv(invA*PhitT(:,:,1));
- ut(:,1) = (Q*invPitT)*PhitT(:,:,1)*(yT-invPhi0T*x0);
- [x_p(:,1), W_p(:,:,1)] = nstat.decoding.PPAF.PPDecode_predict(x0, Pi0, Amat(:,:,min(size(Amat,3),1)), Qmat(:,:,min(size(Qmat,3),1)));
- x_p(:,1) = x_p(:,1)+ut(:,1);
- W_p(:,:,1) = W_p(:,:,1) + (Q*invPitT)*A*Pi0*A'*(Q*invPitT)';
-
- % x_p(:,1)= Amat(:,:,1)*x0 + ft(:,1);
+ [x_p(:,1), W_p(:,:,1)] = nstat.decoding.PPAF.PPDecode_predict(x0, Pi0, Amat(:,:,1), Qmat(:,:,1));
+ x_p(:,1) = x_p(:,1)+ft(:,1);
 
  end
  if(estimateTarget==1 && ~isempty(yT))
@@ -202,13 +148,10 @@ classdef PPAF
  if((estimateTarget==1 && ~isempty(yT)) || isempty(yT))
  [x_p(:,n+1), W_p(:,:,n+1)] = nstat.decoding.PPAF.PPDecode_predict(x_u(:,n), W_u(:,:,n), Amat(:,:,min(size(Amat,3),n)), Qmat(:,:,min(size(Qmat,3),n)));
  else
- %ut= Q_{t}\Pi(t,T)^{-1}\phi(t,T)(y_{T}-phi(T,t-1)x_{t-1}
+ % x_{t+1} = B_{t+1}*x_t + f_{t+1}; no step follows the target
  if(n<N)
- ut(:,n+1) = (Q*pinv(PitT(:,:,n+1)))*PhitT(:,:,n+1)*(yT-pinv(PhitT(:,:,n))*x_u(:,n));
- % ut(:,n+1) = ut(:,n+1)*delta;
- [x_p(:,n+1), W_p(:,:,n+1)] = nstat.decoding.PPAF.PPDecode_predict(x_u(:,n), W_u(:,:,n), Amat(:,:,min(size(Amat,3),n)), Qmat(:,:,min(size(Qmat,3),n)));
- x_p(:,n+1) = x_p(:,n+1)+ut(:,n+1);
- W_p(:,:,n+1) = W_p(:,:,n+1) + (Q*pinv(PitT(:,:,n+1)))*A*W_u(:,:,n)*A'*(Q*pinv(PitT(:,:,n+1)))';
+ [x_p(:,n+1), W_p(:,:,n+1)] = nstat.decoding.PPAF.PPDecode_predict(x_u(:,n), W_u(:,:,n), Amat(:,:,n+1), Qmat(:,:,n+1));
+ x_p(:,n+1) = x_p(:,n+1)+ft(:,n+1);
  end
  end
  if(n>1 && isempty(Wconv))
@@ -393,60 +336,23 @@ classdef PPAF
  PiT = zeros(size(Q));
 
  else
-
- PitT= zeros(ns,ns,N); % Pi(t,T) in Srinivasan et al. 
- QT = zeros(ns,ns,N); % The noise covaraince given target observation (Q_t)
- QN =Q(:,:,min(size(Q,3),N));
  if(estimateTarget==1)
-
- PitT(:,:,N)=QN; % Pi(T,T)=Pi_T + Q_T, setting PiT=0
- else
- PitT(:,:,N)=PiT+QN;
+ PiT = zeros(ns,ns); % the augmented state below holds an exact target
  end
- PhitT = zeros(ns,ns,N);% phi(t,T) - transition matrix from time T to t
- % PhiTt = zeros(ns,ns,N);% phi(T,t) - transition matrix from time t to T
- PhitT(:,:,N) = eye(ns,ns); % phi(T,T) = I
- B = zeros(ns,ns,N); % See Equation 2.21 in Srinivasan et. al
-
- for n=N:-1:2
- An =A(:,:,min(size(A,3),n));
- Qn =Q(:,:,min(size(Q,3),n));
-
- invA=pinv(An);
- % state transition matrix
- PhitT(:,:,n-1)= invA*PhitT(:,:,n);
- % PhiTt(:,:,n)= A^(N-n);
-
- % Equation 2.16 in Srinivasan et al. Note there is a typo in the paper. 
- % This is the correct expression. The term Q_t-1 does not
- % need to be mulitplied by phi(t-1,t)
-
- PitT(:,:,n-1) = invA*PitT(:,:,n)*invA'+Qn;
-
- if(n<=N)
-
- B(:,:,n) = An-(Qn*pinv(PitT(:,:,n)))*An; %Equation 2.21 in Srinivasan et. al
- QT(:,:,n) = Qn-(Qn*pinv(PitT(:,:,n)))*Qn';
- end
- end
- A1=A(:,:,min(size(A,3),1));
- Q1=Q(:,:,min(size(Q,3),1));
- B(:,:,1) = A1-(Q1*pinv(PitT(:,:,1)))*A1;
- QT(:,:,1) = Q1-(Q1*pinv(PitT(:,:,1)))*Q1';
+ % FIX: x_t = B_t*x_{t-1} + f_t given the target, with f_t = G_t*yT. The old
+ % code added the pull of f_t to a prediction with B_t, so it counted twice.
+ [B, QT, G, x0, Pi0] = nstat.decoding.internal.reachTargetTerms(A, Q, N, x0, Pi0, yT, PiT);
 
  % See Equations 2.23 through 2.26 in Srinivasan et. al
  if(estimateTarget==1)
  beta = [beta ;zeros(ns,C)];
  for n=1:N
- An =A(:,:,min(size(A,3),n));
- Qn =Q(:,:,min(size(Q,3),n));
- psi = B(:,:,n);
  if(n==N)
  gammaMat = eye(ns,ns);
  else
- gammaMat = (Qn*pinv(PitT(:,:,n)))*PhitT(:,:,n);
+ gammaMat = G(:,:,n);
  end
- Amat(:,:,n) = [psi,gammaMat;
+ Amat(:,:,n) = [B(:,:,n),gammaMat;
  zeros(ns,ns), eye(ns,ns)];
  Qmat(:,:,n) = [QT(:,:,n), zeros(ns,ns);
  zeros(ns,ns) zeros(ns,ns)]; 
@@ -456,9 +362,7 @@ classdef PPAF
  Amat = B;
  Qmat = QT;
  for n=1:N
- An =A(:,:,min(size(A,3),n));
- Qn =Q(:,:,min(size(Q,3),n));
- ft(:,n) = (Qn*pinv(PitT(:,:,n)))*PhitT(:,:,n)*yT;
+ ft(:,n) = G(:,:,n)*yT;
  end
 
  end
@@ -510,18 +414,6 @@ classdef PPAF
 
  
 
- if(~isempty(yT))
- if(det(Pi0)==0) % Assume x0 is known exactly
-
- else %else
- invPi0 = pinv(Pi0);
- invPitT= pinv(PitT(:,:,1));
- Pi0New = pinv(invPi0+invPitT);
- Pi0New(isnan(Pi0New))=0;
- x0New = Pi0New*(invPi0*x0+invPitT*PhitT(:,:,1)*yT);
- x0=x0New; Pi0 = Pi0New;
- end
- end
  if(~isempty(yT) && estimateTarget==1)
  x0= [x0;yT]; %simultaneous estimation of target requires state augmentation
 
@@ -532,18 +424,8 @@ classdef PPAF
  x_p(:,1)= Amat(:,:,1)*x0;
 
  else
- invPitT = pinv(PitT(:,:,1));
- % invPhitT = pinv(PhitT(:,:,1));
- A1 = A(:,:,min(size(A,3),1));
- Q1 = Q(:,:,min(size(Q,3),1));
- invA = pinv(A1);
- invPhi0T = pinv(invA*PhitT(:,:,1));
- ut(:,1) = (Q1*invPitT)*PhitT(:,:,1)*(yT-invPhi0T*x0);
- [x_p(:,1), W_p(:,:,1)] = nstat.decoding.PPAF.PPDecode_predict(x0, Pi0, Amat(:,:,min(size(Amat,3),1)), Qmat(:,:,min(size(Qmat,3),1)));
- x_p(:,1) = x_p(:,1)+ut(:,1);
- W_p(:,:,1) = W_p(:,:,1) + (Q1*invPitT)*A1*Pi0*A1'*(Q1*invPitT)';
-
- % x_p(:,1)= Amat(:,:,1)*x0 + ft(:,1);
+ [x_p(:,1), W_p(:,:,1)] = nstat.decoding.PPAF.PPDecode_predict(x0, Pi0, Amat(:,:,1), Qmat(:,:,1));
+ x_p(:,1) = x_p(:,1)+ft(:,1);
 
  end
  if(estimateTarget==1 && ~isempty(yT))
@@ -566,24 +448,10 @@ classdef PPAF
  if((estimateTarget==1 && ~isempty(yT)) || isempty(yT))
  [x_p(:,n+1), W_p(:,:,n+1)] = nstat.decoding.PPAF.PPDecode_predict(x_u(:,n), W_u(:,:,n), Amat(:,:,min(size(Amat,3),n)), Qmat(:,:,min(size(Qmat,3),n)),Wconv);
  else
- %ut= Q_{t}\Pi(t,T)^{-1}\phi(t,T)(y_{T}-phi(T,t-1)x_{t-1}
+ % x_{t+1} = B_{t+1}*x_t + f_{t+1}; no step follows the target
  if(n<N)
- An = A(:,:,min(size(A,3),n));
- Qn = Q(:,:,min(size(Q,3),n));
- invPitT = pinv(PitT(:,:,n+1));
- invPhitm1T = pinv(PhitT(:,:,n));
- ut(:,n+1) = (Qn*invPitT)*PhitT(:,:,n+1)*(yT-invPhitm1T*x_u(:,n));
- % ut(:,n+1) = ut(:,n+1)*delta;
- % Predict using modified dynamics B and noise QT.
- % For time-invariant A, size(A,3)=1 so this always
- % selects B(:,:,1). The Qmat index selects the last
- % slice QT(:,:,N). This matches the original
- % Srinivasan et al. implementation where the
- % prediction uses the initial modified dynamics
- % with the terminal modified noise covariance.
- [x_p(:,n+1), W_p(:,:,n+1)] = nstat.decoding.PPAF.PPDecode_predict(x_u(:,n), W_u(:,:,n), Amat(:,:,min(size(A,3),n)), Qmat(:,:,min(size(Qmat,3))));
- x_p(:,n+1) = x_p(:,n+1)+ut(:,n+1);
- W_p(:,:,n+1) = W_p(:,:,n+1) + (Qn*invPitT)*An*W_u(:,:,n)*An'*(Qn*invPitT)';
+ [x_p(:,n+1), W_p(:,:,n+1)] = nstat.decoding.PPAF.PPDecode_predict(x_u(:,n), W_u(:,:,n), Amat(:,:,n+1), Qmat(:,:,n+1));
+ x_p(:,n+1) = x_p(:,n+1)+ft(:,n+1);
  end
  end
  end

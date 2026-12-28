@@ -41,7 +41,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           python -m pip install 'sphinx>=8.0' 'sphinx-rtd-theme>=3.0' \
-            'myst-parser>=4.0' 'sphinx-design>=0.5' \
+            'myst-parser>=4.0' 'sphinx-design>=0.8' \
             'linkify-it-py>=2.0'   # required by myst_enable_extensions: linkify
 
       - name: Build the site

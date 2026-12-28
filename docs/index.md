@@ -136,55 +136,65 @@ fit-for-all-trials hides the dynamics.
 
 Every figure below is generated from MATLAB code in this repository — no copies from the published PDF. Single command to regenerate everything: `build_paper_examples`.
 
-::::{grid} 1 2 2 3
+:::::{grid} 1 2 2 3
 :gutter: 3
 
-:::{grid-item-card} **01 — mEPSC Poisson**
+::::{grid-item-card} **01 — mEPSC Poisson**
 :link: https://github.com/cajigaslab/nSTAT/blob/master/examples/paper/example01_mepsc_poisson.m
 :img-top: figures/example01/fig01_constant_mg_summary.png
 
 Do mEPSCs follow constant vs piecewise Poisson firing under Mg²⁺ washout?
-+++
+
+:::{card-footer}
 `example01_mepsc_poisson`
 :::
+::::
 
-:::{grid-item-card} **02 — Whisker stimulus**
+::::{grid-item-card} **02 — Whisker stimulus**
 :link: https://github.com/cajigaslab/nSTAT/blob/master/examples/paper/example02_whisker_stimulus_thalamus.m
 :img-top: figures/example02/fig01_data_overview.png
 
 Do explicit whisker stimulus + spike history improve thalamic GLM fits?
-+++
+
+:::{card-footer}
 `example02_whisker_stimulus_thalamus`
 :::
+::::
 
-:::{grid-item-card} **03 — PSTH + SSGLM**
+::::{grid-item-card} **03 — PSTH + SSGLM**
 :link: https://github.com/cajigaslab/nSTAT/blob/master/examples/paper/example03_psth_and_ssglm.m
 :img-top: figures/example03/fig01_simulated_and_real_rasters.png
 
 How do PSTH and SSGLM capture within-trial and across-trial dynamics?
-+++
+
+:::{card-footer}
 `example03_psth_and_ssglm`
 :::
+::::
 
-:::{grid-item-card} **04 — Place cells**
+::::{grid-item-card} **04 — Place cells**
 :link: https://github.com/cajigaslab/nSTAT/blob/master/examples/paper/example04_place_cells_continuous_stimulus.m
 :img-top: figures/example04/fig01_example_cells_path_overlay.png
 
 Gaussian vs Zernike receptive-field basis for hippocampal place cells?
-+++
+
+:::{card-footer}
 `example04_place_cells_continuous_stimulus`
 :::
+::::
 
-:::{grid-item-card} **05 — Decoding (PPAF + PPHF)**
+::::{grid-item-card} **05 — Decoding (PPAF + PPHF)**
 :link: https://github.com/cajigaslab/nSTAT/blob/master/examples/paper/example05_decoding_ppaf_pphf.m
 :img-top: figures/example05/fig01_univariate_setup.png
 
 How well do adaptive/hybrid filters decode stimulus and reach state?
-+++
+
+:::{card-footer}
 `example05_decoding_ppaf_pphf`
 :::
-
 ::::
+
+:::::
 
 Expanded gallery with all 24 figures + per-example notes: [`paper_examples.html`](https://cajigaslab.github.io/nSTAT/paper_examples.html).
 

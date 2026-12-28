@@ -75,7 +75,7 @@ classdef nspikeTrain < handle
         burstRate
         burstDuration
         burstSig
-        burstIndex % Hutchinson, et al. 1997 Effects of Apomorphine on GP Neurons in parkinsian Patients
+        burstIndex % Hutchison, et al. 1997 Effects of Apomorphine on GP Neurons in parkinsonian Patients
         numBursts
         numSpikesPerBurst
         avgSpikesPerBurst
@@ -225,7 +225,7 @@ classdef nspikeTrain < handle
             
             
             %% Compute Burst Parameters
-            % Hutchinson, et al. 1997
+            % Hutchison, et al. 1997
             if(~isempty(ISI))
                 nstObj.burstIndex=1/mode(ISI)/nstObj.avgFiringRate;
             

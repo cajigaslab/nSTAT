@@ -63,10 +63,9 @@ classdef testReleaseVersionConsistency < matlab.unittest.TestCase
             % Releases fold the accumulated "## Unreleased" content into
             % the new "## vX.Y.Z" section rather than leaving Unreleased
             % behind as an orphaned separate block (compare how v1.6.0's
-            % own notes read -- this repo's committed RELEASE_NOTES.md
-            % currently has a real "## Unreleased" section at the top, so
-            % this test exercises the fold against real content, just on
-            % a scratch copy).
+            % own notes read). The notes are written here, because the
+            % committed RELEASE_NOTES.md has no "## Unreleased" section
+            % right after a release.
             import matlab.unittest.fixtures.PathFixture
 
             repoRoot = fileparts(fileparts(fileparts(mfilename('fullpath'))));
@@ -77,20 +76,19 @@ classdef testReleaseVersionConsistency < matlab.unittest.TestCase
             toolsScratchDir = fullfile(scratchDir, 'tools');
             mkdir(toolsScratchDir);
             copyfile(fullfile(repoRoot, 'tools', 'stamp_release.m'), toolsScratchDir);
-            copyfile(fullfile(repoRoot, 'RELEASE_NOTES.md'), scratchDir);
             copyfile(fullfile(repoRoot, 'Contents.m'), scratchDir);
             copyfile(fullfile(repoRoot, 'toolboxOptions.m'), scratchDir);
             mkdir(fullfile(scratchDir, 'docs', 'figures'));
             copyfile(fullfile(repoRoot, 'docs', 'figures', 'manifest.json'), ...
                 fullfile(scratchDir, 'docs', 'figures'));
 
-            originalNotes = fileread(fullfile(scratchDir, 'RELEASE_NOTES.md'));
-            tc.assertTrue(contains(originalNotes, sprintf('## Unreleased\n')), ...
-                'Fixture RELEASE_NOTES.md has no "## Unreleased" section to fold -- test setup is stale.');
-            % Grab one line of Unreleased body content to confirm it
-            % survives the fold (not just the header rename).
-            tc.assertTrue(contains(originalNotes, 'Fixes #140'), ...
-                'Fixture RELEASE_NOTES.md Unreleased body is missing the expected #140 line.');
+            % The "### " heading and the line after it must survive the
+            % fold too, not just the header rename.
+            fid = fopen(fullfile(scratchDir, 'RELEASE_NOTES.md'), 'w');
+            fprintf(fid, ['# nSTAT Release Notes\n\n## Unreleased\n\nSummary.\n\n', ...
+                '### Release gate\n\n- Fixes #140\n\n', ...
+                '## v1.6.0 — 6-Oct-2026\n\nOld stuff.\n']);
+            fclose(fid);
 
             tc.applyFixture(PathFixture(toolsScratchDir));
             tc.assertEqual(which('stamp_release'), fullfile(toolsScratchDir, 'stamp_release.m'), ...
@@ -116,7 +114,7 @@ classdef testReleaseVersionConsistency < matlab.unittest.TestCase
 
             % The section that originally followed Unreleased (v1.6.0)
             % must still immediately follow, untouched.
-            tc.verifyTrue(contains(newNotes, '## v1.6.0'), ...
+            tc.verifyTrue(endsWith(newNotes, sprintf('## v1.6.0 — 6-Oct-2026\n\nOld stuff.\n')), ...
                 'The pre-existing ## v1.6.0 section should be unaffected by the fold.');
         end
 

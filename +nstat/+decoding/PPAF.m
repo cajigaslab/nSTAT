@@ -273,6 +273,8 @@ classdef PPAF
  % "A state-space analysis for reconstruction of goal-directed
  % movements using neural signals.,"
  % Neural computation, vol. 18, no. 10, pp. 2465?2494, Oct. 2006.
+ % Eq. 2.16 as corrected in the erratum, vol. 24, no. 4,
+ % pp. 1106-1107, Apr. 2012, doi:10.1162/NECO_c_00279.
  %
  % Point Process Adaptive Filter from 
  % U. T. Eden, L. M. Frank, R. Barbieri, V. Solo, and E. N. Brown, 

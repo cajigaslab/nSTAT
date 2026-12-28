@@ -17,8 +17,11 @@ and `Q`.
   then added the pull and its covariance again. The prior given the target
   left out `A`. Three decoders used the first slice of `B` and the last
   slice of `QT` in every step, the fourth used the slices of the step
-  before. The error dates from 2013. All four now use the equations of
-  Srinivasan et al. (2006) through one helper,
+  before. The error dates from 2013 and is not in the paper (Srinivasan et
+  al. 2006): the paper gives two equal forms, `A*x + u` and `B*x + f`, and
+  the code added `u` to `B*x`. All four now use the equations of the paper,
+  with Eq. 2.16 as corrected in its erratum (Neural Comput 24:1106-1107,
+  2012, doi:10.1162/NECO_c_00279), through one helper,
   `nstat.decoding.internal.reachTargetTerms`.
 - **In paper Example 5 the target made decoding worse; now it helps.**
   Position error (RMS) over 20 simulated reaches, from the nSTAT-python

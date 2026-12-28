@@ -30,7 +30,8 @@ function [B, QT, G, x0, Pi0] = reachTargetTerms(A, Q, N, x0, Pi0, yT, PiT)
 % given the target.
 %
 % Refs: Srinivasan, Eden, Willsky & Brown 2006, Neural Comp 18:2465-2494,
-% Eqs. 2.16 to 2.23.
+% Eqs. 2.16 to 2.23, with Eq. 2.16 as corrected in the erratum, Neural
+% Comp 24:1106-1107 (2012), doi:10.1162/NECO_c_00279.
 
  ns = size(A,1);
  B = zeros(ns,ns,N);

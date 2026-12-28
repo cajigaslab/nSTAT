@@ -83,6 +83,12 @@
 % hardcoded 1e-3 / 1e-6 / 100 / 10 throughout DecodingAlgorithms.m.
 % Plan Task 3.3.
 %
+% nstat.decoding.internal.reachTargetTerms
+% Linear state model given a target for its last step (Srinivasan et al.
+% 2006). Shared by the four decoders that take a reach target: PPAF
+% PPDecodeFilter and PPDecodeFilterLinear, PPHF PPHybridFilter and
+% PPHybridFilterLinear.
+%
 % ------------------------------------------------------------------------
 % References
 % ------------------------------------------------------------------------

@@ -66,99 +66,35 @@ classdef PPHF
  end
  end
  if(nargin<14 || isempty(yT))
+ yT = cell(1,nmodels); % no model has a target
+ end
  for s=1:nmodels
- yT{s}=[];
  Amat{s} = A{s};
  Qmat{s} = Q{s};
- ft{s} = zeros(size(Amat{s},2),N);
- PiT{s} = zeros(size(Q{s}));
  betaNew{s} = beta;
- end
- beta = betaNew;
- else
- Pi0new=cell(1,nmodels);
- for s=1:nmodels
-
- PitT{s}= zeros(ns(s),ns(s),N); % Pi(t,T) in Srinivasan et al. 
- QT{s} = zeros(ns(s),ns(s),N); % The noise covaraince given target observation (Q_t)
- if(estimateTarget==1)
- PitT{s}(:,:,N)=Q{s}; % Pi(T,T)=Pi_T + Q_T, setting PiT=0
- else
- PitT{s}(:,:,N)=PiT{s}+Q{s};
- end
- PhitT{s} = zeros(ns(s),ns(s),N);% phi(t,T) - transition matrix from time T to t
- % PhiTt = zeros(ns,ns,N);% phi(T,t) - transition matrix from time t to T
- PhitT{s}(:,:,N) = eye(ns(s),ns(s)); % phi(T,T) = I
- B{s} = zeros(ns(s),ns(s),N); % See Equation 2.21 in Srinivasan et. al
-
- for n=N:-1:2
- if(rcond(A{s})<1000*eps)
- invA=pinv(A{s});
- else
- invA=eye(size(A{s}))/A{s};
- end
- % state transition matrix
- PhitT{s}(:,:,n-1)= invA*PhitT{s}(:,:,n);
- % PhiTt(:,:,n)= A^(N-n);
-
- % Equation 2.16 in Srinivasan et al. Note there is a typo in the paper. 
- % This is the correct expression. The term Q_t-1 does not
- % need to be mulitplied by phi(t-1,t)
-
- PitT{s}(:,:,n-1) = invA*PitT{s}(:,:,n)*invA'+Q{s};
-
- if(n<=N)
- B{s}(:,:,n) = A{s}-(Q{s}*pinv(PitT{s}(:,:,n)))*A{s}; %Equation 2.21 in Srinivasan et. al
- QT{s}(:,:,n) = Q{s}-(Q{s}*pinv(PitT{s}(:,:,n)))*Q{s}';
- end
- end
- % PhiTt(:,:,1)= A^(N-1);
- B{s}(:,:,1) = A{s}-(Q{s}*pinv(PitT{s}(:,:,1)))*A{s};
- QT{s}(:,:,1) = Q{s}-(Q{s}*pinv(PitT{s}(:,:,1)))*Q{s}';
- betaNew{s} = beta;
- % See Equations 2.23 through 2.26 in Srinivasan et. al
- if(estimateTarget==1)
-
- betaNew{s} = [beta ;zeros(ns(s),C)];
+ if(estimateTarget==1 && ~isempty(yT{s}))
+ % See Equations 2.23 through 2.26 in Srinivasan et. al. The augmented
+ % state holds an exact target, so PiT is zero here.
+ [B, QT, G] = nstat.decoding.internal.reachTargetTerms(A{s}, Q{s}, N, zeros(ns(s),1), zeros(ns(s),ns(s)), yT{s}, zeros(ns(s),ns(s)));
+ Amat{s} = zeros(2*ns(s),2*ns(s),N);
+ Qmat{s} = zeros(2*ns(s),2*ns(s),N);
  for n=1:N
- psi = B{s}(:,:,n);
  if(n==N)
  gammaMat = eye(ns(s),ns(s));
  else
- gammaMat = (Q{s}*pinv(PitT{s}(:,:,n)))*PhitT{s}(:,:,n);
+ gammaMat = G(:,:,n);
  end
- Amat{s}(:,:,n) = [psi,gammaMat;
+ Amat{s}(:,:,n) = [B(:,:,n),gammaMat;
  zeros(ns(s),ns(s)), eye(ns(s),ns(s))];
- % if(n>1)
- % tUnc(:,:,n) = tUnc(:,:,n-1)+PhiTt(:,:,n)*Q*PhiTt(:,:,n)';
- % else
- % tUnc(:,:,n) = PhiTt(:,:,n)*Q*PhiTt(:,:,n)'; 
- % end
- Qmat{s}(:,:,n) = [QT{s}(:,:,n), zeros(ns(s),ns(s));
+ Qmat{s}(1:ns(s),1:ns(s),n) = QT(:,:,n);
+ end
+ betaNew{s} = [beta ;zeros(ns(s),C)];
+ Pi0{s} = [Pi0{s}, zeros(ns(s),ns(s));
  zeros(ns(s),ns(s)) zeros(ns(s),ns(s))]; 
-
  end
-
- Pi0new{s} = [Pi0{s}, zeros(ns(s),ns(s));
- zeros(ns(s),ns(s)) zeros(ns(s),ns(s))]; 
-
- else
-
- Amat{s} = B{s};
- Qmat{s} = QT{s};
- for n=1:N
- ft{s}(:,n) = (Q{s}*pinv(PitT{s}(:,:,n)))*PhitT{s}(:,:,n)*yT{s};
- end
-
- end
-
- end
- if(estimateTarget==1)
- Pi0 = Pi0new;
-
+ ft{s} = zeros(size(Amat{s},2),N); % set below for a fixed target
  end
  beta = betaNew;
- end
 
  if(nargin<12 || isempty(x0))
  for s=1:nmodels
@@ -177,7 +113,6 @@ classdef PPHF
  X_p = cell(1,length(Amat));
  W_p = cell(1,length(Amat));
  ind = cell(1,length(Amat));
- ut = cell(1,length(Amat));
 
  for i=1:length(Amat)
  lambdaDeltaMat{i} = zeros(size(dN));
@@ -188,7 +123,6 @@ classdef PPHF
  dimMat(i) = size(Amat{i},2);
  W_u{i}(:,:,1) =Pi0{i};
  ind{i} = 1:dimMat(i);
- ut{i} = zeros(size(Amat{i},1), size(dN,2));
  end
  end
 
@@ -255,36 +189,15 @@ classdef PPHF
  error('Mu0 must be a column or row vector with the same number of dimensions as the number of states');
  end
 
- % Fuse initial state prior with terminal constraint for each
- % model, matching PPDecodeFilterLinear (Srinivasan et al. Eq. 2.23).
- % This was missing from PPHybridFilterLinear since the original
- % 2013 implementation and caused the goal-directed filter to
- % underperform because x0/Pi0 never incorporated target info.
+ % Condition each model with a fixed target on it (Srinivasan et al. 2006).
+ % FIX: x_k = B_k*x_{k-1} + f_k given the target, with f_k = G_k*yT. The old
+ % code added the pull of f_k to a prediction with B_1, so it counted twice.
  for s=1:nmodels
- if(~isempty(yT) && ~isempty(yT{s}) && estimateTarget==0)
- Pi0s = Pi0{s}(ind{s},ind{s});
- x0s = x0{s}(ind{s});
- if(det(Pi0s)~=0)
- invPi0s = pinv(Pi0s);
- invPitTs = pinv(PitT{s}(:,:,1));
- Pi0New = pinv(invPi0s + invPitTs);
- Pi0New(isnan(Pi0New)) = 0;
- x0New = Pi0New*(invPi0s*x0s + invPitTs*PhitT{s}(:,:,1)*yT{s});
- x0{s}(ind{s}) = x0New;
- Pi0{s}(ind{s},ind{s}) = Pi0New;
- W_u{s}(ind{s},ind{s},1) = Pi0New;
+ if(estimateTarget==0 && ~isempty(yT{s}))
+ [Amat{s}, Qmat{s}, G, x0{s}, Pi0{s}] = nstat.decoding.internal.reachTargetTerms(A{s}, Q{s}, N, x0{s}, Pi0{s}, yT{s}, PiT{s});
+ for n=1:N
+ ft{s}(:,n) = G(:,:,n)*yT{s};
  end
- end
- end
-
- for s=1:nmodels
- [X_p{s}(ind{s},1),W_p{s}(ind{s},ind{s},1)] = nstat.decoding.PPAF.PPDecode_predict(x0{s}(ind{s}), Pi0{s}(ind{s},ind{s}), Amat{s}(ind{s},ind{s},min(size(Amat{s},3),1)), Qmat{s}(:,:,min(size(Qmat{s},3),1)));
-
- if((estimateTarget==0 && ~isempty(yT{s})))
- invA= pinv(Amat{s}(:,:,min(size(Amat{s},3),1)));
- ut{s}(:,1) = (Q{s}*pinv(PitT{s}(:,:,1)))*PhitT{s}(:,:,1)*(yT{s}-pinv(invA*PhitT{s}(:,:,1))*x0{s});
- X_p{s}(ind{s},1) = X_p{s}(ind{s},1)+ut{s}(:,1);
- W_p{s}(ind{s},ind{s},1) =W_p{s}(ind{s},ind{s},1) + (Q{s}*pinv(PitT{s}(:,:,1)))*A{s}*Pi0{s}*A{s}'*(Q{s}*pinv(PitT{s}(:,:,1)))';
  end
  end
 
@@ -407,22 +320,9 @@ classdef PPHF
  
  for s=1:nmodels
 
- % Prediction Step — use original Srinivasan indexing:
- % size(A{s},3) for Amat (selects B(:,:,1) for time-invariant A)
- % min(size(Qmat{s},3)) for Qmat (selects QT(:,:,N))
- [X_p{s}(ind{s},k),W_p{s}(ind{s},ind{s},k)] = nstat.decoding.PPAF.PPDecode_predict(X_s{s}(ind{s},k), W_s{s}(ind{s},ind{s},k), Amat{s}(:,:,min(size(A{s},3),k)), Qmat{s}(:,:,min(size(Qmat{s},3))));
-
- if(estimateTarget==0 && ~isempty(yT{s}))
- if(k>1)
- ut{s}(:,k) = (Q{s}*pinv(PitT{s}(:,:,k)))*PhitT{s}(:,:,k)*(yT{s}-pinv(PhitT{s}(:,:,k-1))*X_s{s}(ind{s},k));
- else
- invA = pinv(A{s}(:,:,min(size(A{s},3),1)));
- ut{s}(:,k) = (Q{s}*pinv(PitT{s}(:,:,1)))*PhitT{s}(:,:,1)*(yT{s}-pinv(invA*PhitT{s}(:,:,1))*X_s{s}(ind{s},k));
- end
- X_p{s}(ind{s},k) = X_p{s}(ind{s},k)+ut{s}(:,k);
- W_p{s}(ind{s},ind{s},k) =W_p{s}(ind{s},ind{s},k) + (Q{s}*pinv(PitT{s}(:,:,k)))*A{s}*W_s{s}(ind{s},ind{s},k)*A{s}'*(Q{s}*pinv(PitT{s}(:,:,k)))';
-
- end
+ % Prediction Step
+ [X_p{s}(ind{s},k),W_p{s}(ind{s},ind{s},k)] = nstat.decoding.PPAF.PPDecode_predict(X_s{s}(ind{s},k), W_s{s}(ind{s},ind{s},k), Amat{s}(:,:,min(size(Amat{s},3),k)), Qmat{s}(:,:,min(size(Qmat{s},3),k)));
+ X_p{s}(ind{s},k) = X_p{s}(ind{s},k)+ft{s}(:,k);
 
  % Update Step
  % Fold in the neural firing in the current time step
@@ -552,91 +452,31 @@ classdef PPHF
  end
  end
  if(nargin<10 || isempty(yT))
+ yT = cell(1,nmodels); % no model has a target
+ end
  for s=1:nmodels
- yT{s}=[];
  Amat{s} = A{s};
  Qmat{s} = Q{s};
- ft{s} = zeros(size(Amat{s},2),N);
- PiT{s} = zeros(size(Q{s}));
- end
- 
- else
- Pi0new=cell(1,nmodels);
- for s=1:nmodels
-
- PitT{s}= zeros(ns(s),ns(s),N); % Pi(t,T) in Srinivasan et al. 
- QT{s} = zeros(ns(s),ns(s),N); % The noise covaraince given target observation (Q_t)
- if(estimateTarget==1)
- PitT{s}(:,:,N)=Q{s}; % Pi(T,T)=Pi_T + Q_T, setting PiT=0
- else
- PitT{s}(:,:,N)=PiT{s}+Q{s};
- end
- PhitT{s} = zeros(ns(s),ns(s),N);% phi(t,T) - transition matrix from time T to t
- % PhiTt = zeros(ns,ns,N);% phi(T,t) - transition matrix from time t to T
- PhitT{s}(:,:,N) = eye(ns(s),ns(s)); % phi(T,T) = I
- B{s} = zeros(ns(s),ns(s),N); % See Equation 2.21 in Srinivasan et. al
-
- for n=N:-1:2
- if(rcond(A{s})<1000*eps)
- invA=pinv(A{s});
- else
- invA=eye(size(A{s}))/A{s};
- end
- % state transition matrix
- PhitT{s}(:,:,n-1)= invA*PhitT{s}(:,:,n);
- % PhiTt(:,:,n)= A^(N-n);
-
- % Equation 2.16 in Srinivasan et al. Note there is a typo in the paper. 
- % This is the correct expression. The term Q_t-1 does not
- % need to be mulitplied by phi(t-1,t)
-
- PitT{s}(:,:,n-1) = invA*PitT{s}(:,:,n)*invA'+Q{s};
-
- if(n<=N)
- B{s}(:,:,n) = A{s}-(Q{s}*pinv(PitT{s}(:,:,n)))*A{s}; %Equation 2.21 in Srinivasan et. al
- QT{s}(:,:,n) = Q{s}-(Q{s}*pinv(PitT{s}(:,:,n)))*Q{s}';
- end
- end
- % PhiTt(:,:,1)= A^(N-1);
- B{s}(:,:,1) = A{s}-(Q{s}*pinv(PitT{s}(:,:,1)))*A{s};
- QT{s}(:,:,1) = Q{s}-(Q{s}*pinv(PitT{s}(:,:,1)))*Q{s}';
- % See Equations 2.23 through 2.26 in Srinivasan et. al
- if(estimateTarget==1)
-
- 
+ if(estimateTarget==1 && ~isempty(yT{s}))
+ % See Equations 2.23 through 2.26 in Srinivasan et. al. The augmented
+ % state holds an exact target, so PiT is zero here.
+ [B, QT, G] = nstat.decoding.internal.reachTargetTerms(A{s}, Q{s}, N, zeros(ns(s),1), zeros(ns(s),ns(s)), yT{s}, zeros(ns(s),ns(s)));
+ Amat{s} = zeros(2*ns(s),2*ns(s),N);
+ Qmat{s} = zeros(2*ns(s),2*ns(s),N);
  for n=1:N
- psi = B{s}(:,:,n);
  if(n==N)
  gammaMat = eye(ns(s),ns(s));
  else
- gammaMat = (Q{s}*pinv(PitT{s}(:,:,n)))*PhitT{s}(:,:,n);
+ gammaMat = G(:,:,n);
  end
- Amat{s}(:,:,n) = [psi,gammaMat;
+ Amat{s}(:,:,n) = [B(:,:,n),gammaMat;
  zeros(ns(s),ns(s)), eye(ns(s),ns(s))];
- 
- Qmat{s}(:,:,n) = [QT{s}(:,:,n), zeros(ns(s),ns(s));
+ Qmat{s}(1:ns(s),1:ns(s),n) = QT(:,:,n);
+ end
+ Pi0{s} = [Pi0{s}, zeros(ns(s),ns(s));
  zeros(ns(s),ns(s)) zeros(ns(s),ns(s))]; 
-
  end
-
- Pi0new{s} = [Pi0{s}, zeros(ns(s),ns(s));
- zeros(ns(s),ns(s)) zeros(ns(s),ns(s))]; 
-
- else
-
- Amat{s} = B{s};
- Qmat{s} = QT{s};
- for n=1:N
- ft{s}(:,n) = (Q{s}*pinv(PitT{s}(:,:,n)))*PhitT{s}(:,:,n)*yT{s};
- end
-
- end
-
- end
- if(estimateTarget==1)
- Pi0 = Pi0new;
-
- end
+ ft{s} = zeros(size(Amat{s},2),N); % set below for a fixed target
  end
 
  if(nargin<8 || isempty(x0))
@@ -656,7 +496,6 @@ classdef PPHF
  X_p = cell(1,length(Amat));
  W_p = cell(1,length(Amat));
  ind = cell(1,length(Amat));
- ut = cell(1,length(Amat));
 
  for i=1:length(Amat)
  lambdaDeltaMat{i} = zeros(size(dN));
@@ -667,7 +506,6 @@ classdef PPHF
  dimMat(i) = size(Amat{i},2);
  W_u{i}(:,:,1) =Pi0{i};
  ind{i} = 1:dimMat(i);
- ut{i} = zeros(size(Amat{i},1), size(dN,2));
  end
  end
 
@@ -704,33 +542,15 @@ classdef PPHF
  error('Mu0 must be a column or row vector with the same number of dimensions as the number of states');
  end
 
- % Fuse initial state prior with terminal constraint for each
- % model, matching PPDecodeFilterLinear (Srinivasan et al. Eq. 2.23).
+ % Condition each model with a fixed target on it (Srinivasan et al. 2006).
+ % FIX: x_k = B_k*x_{k-1} + f_k given the target, with f_k = G_k*yT. The old
+ % code added the pull of f_k to a prediction with B_1, so it counted twice.
  for s=1:nmodels
- if(~isempty(yT) && ~isempty(yT{s}) && estimateTarget==0)
- Pi0s = Pi0{s}(ind{s},ind{s});
- x0s = x0{s}(ind{s});
- if(det(Pi0s)~=0)
- invPi0s = pinv(Pi0s);
- invPitTs = pinv(PitT{s}(:,:,1));
- Pi0New = pinv(invPi0s + invPitTs);
- Pi0New(isnan(Pi0New)) = 0;
- x0New = Pi0New*(invPi0s*x0s + invPitTs*PhitT{s}(:,:,1)*yT{s});
- x0{s}(ind{s}) = x0New;
- Pi0{s}(ind{s},ind{s}) = Pi0New;
- W_u{s}(ind{s},ind{s},1) = Pi0New;
+ if(estimateTarget==0 && ~isempty(yT{s}))
+ [Amat{s}, Qmat{s}, G, x0{s}, Pi0{s}] = nstat.decoding.internal.reachTargetTerms(A{s}, Q{s}, N, x0{s}, Pi0{s}, yT{s}, PiT{s});
+ for n=1:N
+ ft{s}(:,n) = G(:,:,n)*yT{s};
  end
- end
- end
-
- for s=1:nmodels
- [X_p{s}(ind{s},1),W_p{s}(ind{s},ind{s},1)] = nstat.decoding.PPAF.PPDecode_predict(x0{s}(ind{s}), Pi0{s}(ind{s},ind{s}), Amat{s}(ind{s},ind{s},min(size(Amat{s},3),1)), Qmat{s}(:,:,min(size(Qmat{s},3),1)));
-
- if((estimateTarget==0 && ~isempty(yT{s})))
- invA= pinv(Amat{s}(:,:,min(size(Amat{s},3),1)));
- ut{s}(:,1) = (Q{s}*pinv(PitT{s}(:,:,1)))*PhitT{s}(:,:,1)*(yT{s}-pinv(invA*PhitT{s}(:,:,1))*x0{s});
- X_p{s}(ind{s},1) = X_p{s}(ind{s},1)+ut{s}(:,1);
- W_p{s}(ind{s},ind{s},1) =W_p{s}(ind{s},ind{s},1) + (Q{s}*pinv(PitT{s}(:,:,1)))*A{s}*Pi0{s}*A{s}'*(Q{s}*pinv(PitT{s}(:,:,1)))';
  end
  end
 
@@ -851,22 +671,9 @@ classdef PPHF
  % k
  for s=1:nmodels
 
- % Prediction Step — use original Srinivasan indexing:
- % size(A{s},3) for Amat (selects B(:,:,1) for time-invariant A)
- % min(size(Qmat{s},3)) for Qmat (selects QT(:,:,N))
- [X_p{s}(ind{s},k),W_p{s}(ind{s},ind{s},k)] = nstat.decoding.PPAF.PPDecode_predict(X_s{s}(ind{s},k), W_s{s}(ind{s},ind{s},k), Amat{s}(:,:,min(size(A{s},3),k)), Qmat{s}(:,:,min(size(Qmat{s},3))));
-
- if(estimateTarget==0 && ~isempty(yT{s}))
- if(k>1)
- ut{s}(:,k) = (Q{s}*pinv(PitT{s}(:,:,k)))*PhitT{s}(:,:,k)*(yT{s}-pinv(PhitT{s}(:,:,k-1))*X_s{s}(ind{s},k));
- else
- invA = pinv(A{s}(:,:,min(size(A{s},3),1)));
- ut{s}(:,k) = (Q{s}*pinv(PitT{s}(:,:,1)))*PhitT{s}(:,:,1)*(yT{s}-pinv(invA*PhitT{s}(:,:,1))*X_s{s}(ind{s},k));
- end
- X_p{s}(ind{s},k) = X_p{s}(ind{s},k)+ut{s}(:,k);
- W_p{s}(ind{s},ind{s},k) =W_p{s}(ind{s},ind{s},k) + (Q{s}*pinv(PitT{s}(:,:,k)))*A{s}*W_s{s}(ind{s},ind{s},k)*A{s}'*(Q{s}*pinv(PitT{s}(:,:,k)))';
-
- end
+ % Prediction Step
+ [X_p{s}(ind{s},k),W_p{s}(ind{s},ind{s},k)] = nstat.decoding.PPAF.PPDecode_predict(X_s{s}(ind{s},k), W_s{s}(ind{s},ind{s},k), Amat{s}(:,:,min(size(Amat{s},3),k)), Qmat{s}(:,:,min(size(Qmat{s},3),k)));
+ X_p{s}(ind{s},k) = X_p{s}(ind{s},k)+ft{s}(:,k);
 
  % Update Step
  % Fold in the neural firing in the current time step

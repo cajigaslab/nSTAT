@@ -369,8 +369,16 @@ nonMovingInd = intersect(find(X(5,:) == 0), find(X(6,:) == 0));
 movingInd = setdiff(1:size(X,2), nonMovingInd);
 Qhy{2} = diag(var(diff(X(:,movingInd), [], 2), [], 2));
 Qhy{2}(1:4,1:4) = 0;
-varNV = diag(var(diff(X(:,nonMovingInd), [], 2), [], 2));
+% Steps within each hold only: the step from the first hold to the second one
+% spans the whole reach.
+holdSteps = diff(X(:,nonMovingInd), [], 2);
+varNV = diag(var(holdSteps(:,diff(nonMovingInd) == 1), [], 2));
 Qhy{1} = varNV(1:2,1:2);
+
+% The hand reaches the target when the movement ends. The goal-directed decode
+% covers the steps up to there; its results stay NaN afterwards.
+arrival = find(mstate == 2, 1, 'last') + 1;
+toTarget = 1:arrival;
 
 % Reset RNG before the hybrid-decoding summary (fig06) so the per-example
 % PPHF runs are reproducible independent of upstream call counts.
@@ -378,6 +386,9 @@ rng(opts.Seed, 'twister');
 numExamples = 20;
 fig = figure('Position', [100 100 opts.WidthPx opts.HeightPx]);
 clear X_estAll X_estNTAll S_estAll S_estNTAll MU_estAll MU_estNTAll;
+X_estAll = nan(6, numel(time), numExamples);
+S_estAll = nan(numExamples, numel(time));
+MU_estAll = nan(2, numel(time), numExamples);
 
 for n = 1:numExamples
     muCoeffs = log(10 * delta) + randn(numCells, 1);
@@ -403,25 +414,26 @@ for n = 1:numExamples
     mu0 = 0.5 * ones(size(p_ij,1), 1);
     clear x0 yT pi0Local piTLocal;
     x0{1} = X(ind{1},1);
-    yT{1} = X(ind{1},end);
-    pi0Local = px0;
-    piTLocal{1} = 1e-9 * eye(size(x0{1},1), size(x0{1},1));
-
     x0{2} = X(ind{2},1);
-    yT{2} = X(ind{2},end);
+    pi0Local = px0;
+
+    % Target of the movement model; a hand on hold stays where it is.
+    yT{1} = [];
+    piTLocal{1} = [];
+    yT{2} = X(ind{2},arrival);
     piTLocal{2} = 1e-9 * eye(size(x0{2},1), size(x0{2},1));
 
-    [S_est, X_est, ~, MU_est] = nstat.decoding.PPHF.PPHybridFilterLinear(Ahy, Qhy, p_ij, mu0, dN', ...
+    [S_est, X_est, ~, MU_est] = nstat.decoding.PPHF.PPHybridFilterLinear(Ahy, Qhy, p_ij, mu0, dN(toTarget,:)', ...
         coeffs(:,1), coeffs(:,2:end)', 'binomial', delta, [], [], x0, pi0Local, yT, piTLocal);
 
     [S_estNT, X_estNT, ~, MU_estNT] = nstat.decoding.PPHF.PPHybridFilterLinear(Ahy, Qhy, p_ij, mu0, dN', ...
         coeffs(:,1), coeffs(:,2:end)', 'binomial', delta, [], [], x0, pi0Local);
 
-    X_estAll(:,:,n) = X_est; %#ok<AGROW>
+    X_estAll(:,toTarget,n) = X_est;
     X_estNTAll(:,:,n) = X_estNT; %#ok<AGROW>
-    S_estAll(n,:) = S_est; %#ok<AGROW>
+    S_estAll(n,toTarget) = S_est;
     S_estNTAll(n,:) = S_estNT; %#ok<AGROW>
-    MU_estAll(:,:,n) = MU_est; %#ok<AGROW>
+    MU_estAll(:,toTarget,n) = MU_est;
     MU_estNTAll(:,:,n) = MU_estNT; %#ok<AGROW>
 end
 

@@ -9,7 +9,7 @@ To make changes, update the MATLAB code and republish this document.
 <title>nSTATPaperExamples</title>
 <meta name="generator" content="MATLAB 26.1">
 <link rel="schema.DC" href="http://purl.org/dc/elements/1.1/">
-<meta name="DC.date" content="2026-06-22">
+<meta name="DC.date" content="2026-12-27">
 <meta name="DC.source" content="nSTATPaperExamples.m">
 <style type="text/css">
 html,body,div,span,applet,object,iframe,h1,h2,h3,h4,h5,h6,p,blockquote,pre,a,abbr,acronym,address,big,cite,code,del,dfn,em,font,img,ins,kbd,q,s,samp,small,strike,strong,tt,var,b,u,i,center,dl,dt,dd,ol,ul,li,fieldset,form,label,legend,table,caption,tbody,tfoot,thead,tr,th,td{margin:0;padding:0;border:0;outline:0;font-size:100%;vertical-align:baseline;background:transparent}body{line-height:1}ol,ul{list-style:none}blockquote,q{quotes:none}blockquote:before,blockquote:after,q:before,q:after{content:'';content:none}:focus{outine:0}ins{text-decoration:none}del{text-decoration:line-through}table{border-collapse:collapse;border-spacing:0}
@@ -2320,14 +2320,25 @@ nonMovingInd = intersect(find(X(5,:)==0),find(X(6,:)==0));
 movingInd=setdiff(1:size(X,2),nonMovingInd);
 Q{2}=diag(var(diff(X(:,movingInd),[],2),[],2));
 Q{2}(1:4,1:4)=0;
-varNV=diag(var(diff(X(:,nonMovingInd),[],2),[],2));
+<span class="comment">% Steps within each hold only: the step from the first hold to the second</span>
+<span class="comment">% one spans the whole reach.</span>
+holdSteps=diff(X(:,nonMovingInd),[],2);
+varNV=diag(var(holdSteps(:,diff(nonMovingInd)==1),[],2));
 Q{1} = varNV(1:2,1:2);
+
+<span class="comment">% The hand reaches the target when the movement ends. The goal-directed</span>
+<span class="comment">% decode covers the steps up to there; its results stay NaN afterwards.</span>
+arrival = find(mstate==2,1,<span class="string">'last'</span>)+1;
+toTarget = 1:arrival;
 close <span class="string">all</span>; clear <span class="string">S_est</span> <span class="string">X_est</span> <span class="string">MU_est</span> <span class="string">S_estNT</span> <span class="string">X_estNT</span> <span class="string">MU_estNT</span>;
 numExamples = 20;
 numCells=40;
 scrsz = get(0,<span class="string">'ScreenSize'</span>);
 fig1=figure(<span class="string">'OuterPosition'</span>,[scrsz(3)*.1 scrsz(4)*.1 <span class="keyword">...</span>
     scrsz(3)*.9 scrsz(4)*.9]);
+X_estAll = nan(6,length(time),numExamples);
+S_estAll = nan(numExamples,length(time));
+MU_estAll = nan(2,length(time),numExamples);
 
 <span class="keyword">for</span> n=1:numExamples
     meanMu = log(10*delta);  <span class="comment">% baseline firing rate</span>
@@ -2372,42 +2383,43 @@ fig1=figure(<span class="string">'OuterPosition'</span>,[scrsz(3)*.1 scrsz(4)*.1
     Mu0=.5*ones(size(p_ij,1),1);
     clear <span class="string">x0</span> <span class="string">yT</span> <span class="string">clear</span> <span class="string">Pi0</span> <span class="string">PiT</span>;
     x0{1} = X(ind{1},1);
-    yT{1} = X(ind{1},end);
-    Pi0    = Px0;
-    PiT{1} = 1e-9*eye(size(x0{1},1),size(x0{1},1));
-
     x0{2} = X(ind{2},1);
-    yT{2} = X(ind{2},end);
+    Pi0    = Px0;
+
+    <span class="comment">% Target of the movement model; a hand on hold stays where it is.</span>
+    yT{1} = [];
+    PiT{1} = [];
+    yT{2} = X(ind{2},arrival);
     PiT{2} = 1e-9*eye(size(x0{2},1),size(x0{2},1));
 
 
     <span class="comment">% Run the Hybrid Point Process Filter</span>
     [S_est, X_est, W_est, MU_est, X_s, W_s,pNGivenS]=<span class="keyword">...</span>
-        nstat.decoding.PPHF.PPHybridFilterLinear(A, Q, p_ij,Mu0, dN',<span class="keyword">...</span>
+        nstat.decoding.PPHF.PPHybridFilterLinear(A, Q, p_ij,Mu0, dN(toTarget,:)',<span class="keyword">...</span>
         coeffs(:,1),coeffs(:,2:end)',fitType,delta,[],[],x0,Pi0, yT,PiT);
     [S_estNT, X_estNT, W_estNT, MU_estNT, X_sNT, W_sNT,pNGivenSNT]=<span class="keyword">...</span>
         nstat.decoding.PPHF.PPHybridFilterLinear(A, Q, p_ij,Mu0, dN',<span class="keyword">...</span>
         coeffs(:,1),coeffs(:,2:end)',fitType,delta,[],[],x0,Pi0);
 
     <span class="comment">%Store the results for computing relevant statistics later</span>
-    X_estAll(:,:,n) = X_est;
+    X_estAll(:,toTarget,n) = X_est;
     X_estNTAll(:,:,n) = X_estNT;
-    S_estAll(n,:)=S_est;
+    S_estAll(n,toTarget)=S_est;
     S_estNTAll(n,:)=S_estNT;
-    MU_estAll(:,:,n)=MU_est;
+    MU_estAll(:,toTarget,n)=MU_est;
     MU_estNTAll(:,:,n) = MU_estNT;
 
 
     <span class="comment">%State Estimate</span>
     subplot(4,3,[1 4]);
     plot(time,mstate,<span class="string">'k'</span>,<span class="string">'LineWidth'</span>,3); hold <span class="string">all</span>;
-    plot(time,S_est,<span class="string">'b-.'</span>,<span class="string">'Linewidth'</span>,.5);
+    plot(time(toTarget),S_est,<span class="string">'b-.'</span>,<span class="string">'Linewidth'</span>,.5);
     plot(time,S_estNT,<span class="string">'g-.'</span>,<span class="string">'Linewidth'</span>,.5); axis <span class="string">tight</span>; v=axis;
     axis([v(1) v(2) 0.5 2.5]);
 
     <span class="comment">%Movement State Probability (Non-movement State probability is 1-Pr(Movement))</span>
     subplot(4,3,[7 10]);
-    plot(time,MU_est(2,:),<span class="string">'b-.'</span>,<span class="string">'Linewidth'</span>,.5);  hold <span class="string">on</span>;
+    plot(time(toTarget),MU_est(2,:),<span class="string">'b-.'</span>,<span class="string">'Linewidth'</span>,.5);  hold <span class="string">on</span>;
     plot(time,MU_estNT(2,:),<span class="string">'g-.'</span>,<span class="string">'Linewidth'</span>,.5);  hold <span class="string">on</span>;
     axis([min(time) max(time) 0 1.1]);
 
@@ -2420,24 +2432,24 @@ fig1=figure(<span class="string">'OuterPosition'</span>,[scrsz(3)*.1 scrsz(4)*.1
     <span class="comment">%X-Position</span>
     subplot(4,3,8);
     h1=plot(time,100*X(1,:),<span class="string">'k'</span>,<span class="string">'LineWidth'</span>,3); hold <span class="string">on</span>;
-    h2=plot(time,100*X_est(1,:)',<span class="string">'b-.'</span>);
+    h2=plot(time(toTarget),100*X_est(1,:)',<span class="string">'b-.'</span>);
     h3=plot(time,100*X_estNT(1,:)',<span class="string">'g-.'</span>);
 
     <span class="comment">%Y-Position</span>
     subplot(4,3,9);
     h1=plot(time,100*X(2,:),<span class="string">'k'</span>,<span class="string">'LineWidth'</span>,3); hold <span class="string">on</span>;
-    h2=plot(time,100*X_est(2,:)',<span class="string">'b-.'</span>);
+    h2=plot(time(toTarget),100*X_est(2,:)',<span class="string">'b-.'</span>);
     h3=plot(time,100*X_estNT(2,:)',<span class="string">'g-.'</span>);
 
     <span class="comment">%X-Velocity</span>
     subplot(4,3,11);
     h1=plot(time,100*X(3,:),<span class="string">'k'</span>,<span class="string">'LineWidth'</span>,3); hold <span class="string">on</span>;
-    h2=plot(time,100*X_est(3,:)',<span class="string">'b-.'</span>);
+    h2=plot(time(toTarget),100*X_est(3,:)',<span class="string">'b-.'</span>);
     h3=plot(time,100*X_estNT(3,:)',<span class="string">'g-.'</span>);
 
     subplot(4,3,12);
     h1=plot(time,100*X(4,:),<span class="string">'k'</span>,<span class="string">'LineWidth'</span>,3); hold <span class="string">on</span>;
-    h2=plot(time,100*X_est(4,:)',<span class="string">'b-.'</span>);
+    h2=plot(time(toTarget),100*X_est(4,:)',<span class="string">'b-.'</span>);
     h3=plot(time,100*X_estNT(4,:)',<span class="string">'g-.'</span>);
 
 
@@ -4629,14 +4641,25 @@ nonMovingInd = intersect(find(X(5,:)==0),find(X(6,:)==0));
 movingInd=setdiff(1:size(X,2),nonMovingInd);
 Q{2}=diag(var(diff(X(:,movingInd),[],2),[],2));
 Q{2}(1:4,1:4)=0;
-varNV=diag(var(diff(X(:,nonMovingInd),[],2),[],2));
+% Steps within each hold only: the step from the first hold to the second
+% one spans the whole reach.
+holdSteps=diff(X(:,nonMovingInd),[],2);
+varNV=diag(var(holdSteps(:,diff(nonMovingInd)==1),[],2));
 Q{1} = varNV(1:2,1:2);
+
+% The hand reaches the target when the movement ends. The goal-directed
+% decode covers the steps up to there; its results stay NaN afterwards.
+arrival = find(mstate==2,1,'last')+1;
+toTarget = 1:arrival;
 close all; clear S_est X_est MU_est S_estNT X_estNT MU_estNT;
 numExamples = 20;
 numCells=40;
 scrsz = get(0,'ScreenSize');
 fig1=figure('OuterPosition',[scrsz(3)*.1 scrsz(4)*.1 ...
     scrsz(3)*.9 scrsz(4)*.9]);
+X_estAll = nan(6,length(time),numExamples);
+S_estAll = nan(numExamples,length(time));
+MU_estAll = nan(2,length(time),numExamples);
 
 for n=1:numExamples
     meanMu = log(10*delta);  % baseline firing rate 
@@ -4681,42 +4704,43 @@ for n=1:numExamples
     Mu0=.5*ones(size(p_ij,1),1);
     clear x0 yT clear Pi0 PiT;
     x0{1} = X(ind{1},1);
-    yT{1} = X(ind{1},end);
-    Pi0    = Px0;
-    PiT{1} = 1e-9*eye(size(x0{1},1),size(x0{1},1));
-
     x0{2} = X(ind{2},1);
-    yT{2} = X(ind{2},end);
+    Pi0    = Px0;
+
+    % Target of the movement model; a hand on hold stays where it is.
+    yT{1} = [];
+    PiT{1} = [];
+    yT{2} = X(ind{2},arrival);
     PiT{2} = 1e-9*eye(size(x0{2},1),size(x0{2},1));
 
 
     % Run the Hybrid Point Process Filter 
     [S_est, X_est, W_est, MU_est, X_s, W_s,pNGivenS]=...
-        nstat.decoding.PPHF.PPHybridFilterLinear(A, Q, p_ij,Mu0, dN',...
+        nstat.decoding.PPHF.PPHybridFilterLinear(A, Q, p_ij,Mu0, dN(toTarget,:)',...
         coeffs(:,1),coeffs(:,2:end)',fitType,delta,[],[],x0,Pi0, yT,PiT);
     [S_estNT, X_estNT, W_estNT, MU_estNT, X_sNT, W_sNT,pNGivenSNT]=...
         nstat.decoding.PPHF.PPHybridFilterLinear(A, Q, p_ij,Mu0, dN',...
         coeffs(:,1),coeffs(:,2:end)',fitType,delta,[],[],x0,Pi0);
     
     %Store the results for computing relevant statistics later
-    X_estAll(:,:,n) = X_est;
+    X_estAll(:,toTarget,n) = X_est;
     X_estNTAll(:,:,n) = X_estNT;
-    S_estAll(n,:)=S_est;
+    S_estAll(n,toTarget)=S_est;
     S_estNTAll(n,:)=S_estNT;
-    MU_estAll(:,:,n)=MU_est;
+    MU_estAll(:,toTarget,n)=MU_est;
     MU_estNTAll(:,:,n) = MU_estNT;
     
 
     %State Estimate
     subplot(4,3,[1 4]);
     plot(time,mstate,'k','LineWidth',3); hold all;
-    plot(time,S_est,'b-.','Linewidth',.5);
+    plot(time(toTarget),S_est,'b-.','Linewidth',.5);
     plot(time,S_estNT,'g-.','Linewidth',.5); axis tight; v=axis; 
     axis([v(1) v(2) 0.5 2.5]); 
 
     %Movement State Probability (Non-movement State probability is 1-Pr(Movement))
     subplot(4,3,[7 10]);
-    plot(time,MU_est(2,:),'b-.','Linewidth',.5);  hold on;
+    plot(time(toTarget),MU_est(2,:),'b-.','Linewidth',.5);  hold on;
     plot(time,MU_estNT(2,:),'g-.','Linewidth',.5);  hold on;
     axis([min(time) max(time) 0 1.1]);
 
@@ -4729,24 +4753,24 @@ for n=1:numExamples
     %X-Position
     subplot(4,3,8); 
     h1=plot(time,100*X(1,:),'k','LineWidth',3); hold on;
-    h2=plot(time,100*X_est(1,:)','b-.'); 
+    h2=plot(time(toTarget),100*X_est(1,:)','b-.'); 
     h3=plot(time,100*X_estNT(1,:)','g-.'); 
 
     %Y-Position
     subplot(4,3,9); 
     h1=plot(time,100*X(2,:),'k','LineWidth',3); hold on;
-    h2=plot(time,100*X_est(2,:)','b-.'); 
+    h2=plot(time(toTarget),100*X_est(2,:)','b-.'); 
     h3=plot(time,100*X_estNT(2,:)','g-.'); 
 
     %X-Velocity
     subplot(4,3,11); 
     h1=plot(time,100*X(3,:),'k','LineWidth',3); hold on;
-    h2=plot(time,100*X_est(3,:)','b-.');
+    h2=plot(time(toTarget),100*X_est(3,:)','b-.');
     h3=plot(time,100*X_estNT(3,:)','g-.');
 
     subplot(4,3,12); 
     h1=plot(time,100*X(4,:),'k','LineWidth',3); hold on;
-    h2=plot(time,100*X_est(4,:)','b-.'); 
+    h2=plot(time(toTarget),100*X_est(4,:)','b-.'); 
     h3=plot(time,100*X_estNT(4,:)','g-.');
 
     

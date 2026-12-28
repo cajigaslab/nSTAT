@@ -85,12 +85,21 @@ release/CI tooling.
   `build_paper_examples`) and prints a prominent, informational-only note
   when they differ, instead of a bare pixel-diff failure with no
   explanation.
+- **The intro page builds again**: its cards use the `card-footer`
+  directive. sphinx-design 0.8 warns about the old syntax, and the build
+  treats warnings as errors.
 - **Gates default to the newest installed MATLAB**: `tools/run_unit_tests.sh`,
   `tools/predeploy.sh`, and `tools/check_readme_figures.sh` hard-coded
   `/Applications/MATLAB_R2026a.app`; they now resolve the newest installed
   `/Applications/MATLAB_R*.app` via a shared `tools/resolve_latest_matlab.sh`
   (matching the maintainer's test-on-latest-only policy). `MATLAB_BIN` /
   `--matlab-path` still override.
+
+### Documentation
+
+- Two literature references in comments are corrected (#146): the point
+  process hybrid filter is from Srinivasan et al. 2007, J Neurophysiol
+  98:2456-2475, and the burst index from Hutchison et al. 1997.
 
 ## v1.6.0 — 6-Oct-2026
 

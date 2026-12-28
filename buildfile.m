@@ -67,6 +67,8 @@ end
 
 function figuresRegenTask(~)
 %FIGURESREGENTASK Regenerate the README paper-example gallery in tree.
+% Start MATLAB with -nodisplay for this, as tools/check_readme_figures.sh
+% does. Some figures change in size with the display that MATLAB finds.
 build_paper_examples("Seed", 0, "Visible", "off");
 end
 

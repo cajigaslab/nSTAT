@@ -47,8 +47,8 @@ during the v1.6.0 release: the gate rewrote this machine's system MATLAB
 `pathdef.m`, the first `.mltbx` build ballooned to ~500 MB from symlinked
 data, `toolboxOptions.m`'s `ToolboxVersion` never got bumped by
 `stamp_release` (stuck at 1.5.1 through v1.5.2), and the README figure
-gate failed from an unflagged MATLAB-version rendering change. This part
-is entirely release/CI tooling.
+gate failed although no figure code had changed. This part is entirely
+release/CI tooling.
 
 - **Fixes #140** (`nSTAT_Install` rewrote the system `pathdef.m`): added a
   `SavePath` name-value option (default `true`, so interactive installs
@@ -72,6 +72,13 @@ is entirely release/CI tooling.
   `stamp_release.m`'s own help text, which referred to the
   never-resolving `tools.stamp_release(...)` (there is no `+tools/`
   package folder -- it's a plain function).
+- **The figure check no longer depends on the screen**:
+  `tools/check_readme_figures.sh` starts MATLAB with `-nodisplay`, and the
+  gallery in `docs/figures/` was redrawn that way. Eight figures change in
+  size or layout with the display that MATLAB finds, on the same machine
+  with the same MATLAB release and the same code. The drift reported for
+  v1.5.2 and v1.6.0 came from this, not from the random seed or the MATLAB
+  release.
 - **MATLAB-version drift note**: `check_readme_figures.m` compares the
   current session's `version` against the `matlab_version` recorded in
   the committed `docs/figures/manifest.json` (written by

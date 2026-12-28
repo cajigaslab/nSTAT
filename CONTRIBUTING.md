@@ -171,11 +171,20 @@ Interpreting the report:
   action needed.
 - `SUBSTANTIVE` — triage:
   - **Correctness fix or cosmetic update**: regenerate `docs/figures/`
-    via `build_paper_examples` and commit the new PNGs + updated
+    with the command below and commit the new PNGs + updated
     `manifest.json` alongside the code change. Explain in the commit
     message.
   - **Unexplained**: fix the regression before proceeding. Do NOT
     blindly accept regenerated figures.
+
+To regenerate the gallery, start MATLAB without a display, as the check does:
+
+```bash
+matlab -nodisplay -batch "addpath(genpath(pwd)); build_paper_examples"
+```
+
+Eight figures change in size or layout with the display that MATLAB finds,
+and the next check would report them as drift.
 
 Do NOT bypass this for "doc-only" changes — the figures ARE docs.
 

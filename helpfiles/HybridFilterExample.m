@@ -200,14 +200,25 @@ nonMovingInd = intersect(find(X(5,:)==0),find(X(6,:)==0));
 movingInd=setdiff(1:size(X,2),nonMovingInd);
 Q{2}=diag(var(diff(X(:,movingInd),[],2),[],2));
 Q{2}(1:4,1:4)=0;
-varNV=diag(var(diff(X(:,nonMovingInd),[],2),[],2));
+% Steps within each hold only: the step from the first hold to the second
+% one spans the whole reach.
+holdSteps=diff(X(:,nonMovingInd),[],2);
+varNV=diag(var(holdSteps(:,diff(nonMovingInd)==1),[],2));
 Q{1} = varNV(1:2,1:2);
+
+% The hand reaches the target when the movement ends. The goal-directed
+% decode covers the steps up to there; its results stay NaN afterwards.
+arrival = find(mstate==2,1,'last')+1;
+toTarget = 1:arrival;
 clear S_est X_est MU_est S_estNT X_estNT MU_estNT;
 numExamples = 20;
 numCells=40;
 scrsz = get(0,'ScreenSize');
 fig1=figure('OuterPosition',[scrsz(3)*.1 scrsz(4)*.1 ...
     scrsz(3)*.9 scrsz(4)*.9]);
+X_estAll = nan(6,length(time),numExamples);
+S_estAll = nan(numExamples,length(time));
+MU_estAll = nan(2,length(time),numExamples);
 
 for n=1:numExamples
     meanMu = log(10*delta);  % baseline firing rate 
@@ -252,42 +263,43 @@ for n=1:numExamples
     Mu0=.5*ones(size(p_ij,1),1);
     clear x0 yT clear Pi0 PiT;
     x0{1} = X(ind{1},1);
-    yT{1} = X(ind{1},end);
-    Pi0    = Px0;
-    PiT{1} = 1e-9*eye(size(x0{1},1),size(x0{1},1));
-
     x0{2} = X(ind{2},1);
-    yT{2} = X(ind{2},end);
+    Pi0    = Px0;
+
+    % Target of the movement model; a hand on hold stays where it is.
+    yT{1} = [];
+    PiT{1} = [];
+    yT{2} = X(ind{2},arrival);
     PiT{2} = 1e-9*eye(size(x0{2},1),size(x0{2},1));
 
 
     % Run the Hybrid Point Process Filter 
     [S_est, X_est, W_est, MU_est, X_s, W_s,pNGivenS]=...
-        nstat.decoding.PPHF.PPHybridFilterLinear(A, Q, p_ij,Mu0, dN',...
+        nstat.decoding.PPHF.PPHybridFilterLinear(A, Q, p_ij,Mu0, dN(toTarget,:)',...
         coeffs(:,1),coeffs(:,2:end)',fitType,delta,[],[],x0,Pi0, yT,PiT);
     [S_estNT, X_estNT, W_estNT, MU_estNT, X_sNT, W_sNT,pNGivenSNT]=...
         nstat.decoding.PPHF.PPHybridFilterLinear(A, Q, p_ij,Mu0, dN',...
-        coeffs(:,1),coeffs(:,2:end)',fitType,delta,[],[],x0);
+        coeffs(:,1),coeffs(:,2:end)',fitType,delta,[],[],x0,Pi0);
     
     %Store the results for computing relevant statistics later
-    X_estAll(:,:,n) = X_est;
+    X_estAll(:,toTarget,n) = X_est;
     X_estNTAll(:,:,n) = X_estNT;
-    S_estAll(n,:)=S_est;
+    S_estAll(n,toTarget)=S_est;
     S_estNTAll(n,:)=S_estNT;
-    MU_estAll(:,:,n)=MU_est;
+    MU_estAll(:,toTarget,n)=MU_est;
     MU_estNTAll(:,:,n) = MU_estNT;
     
 
     %State Estimate
     subplot(4,3,[1 4]);
     plot(time,mstate,'k','LineWidth',3); hold all;
-    plot(time,S_est,'b-.','Linewidth',.5);
+    plot(time(toTarget),S_est,'b-.','Linewidth',.5);
     plot(time,S_estNT,'g-.','Linewidth',.5); axis tight; v=axis; 
     axis([v(1) v(2) 0.5 2.5]); 
 
     %Movement State Probability (Non-movement State probability is 1-Pr(Movement))
     subplot(4,3,[7 10]);
-    plot(time,MU_est(2,:),'b-.','Linewidth',.5);  hold on;
+    plot(time(toTarget),MU_est(2,:),'b-.','Linewidth',.5);  hold on;
     plot(time,MU_estNT(2,:),'g-.','Linewidth',.5);  hold on;
     axis([min(time) max(time) 0 1.1]);
 
@@ -300,24 +312,24 @@ for n=1:numExamples
     %X-Position
     subplot(4,3,8); 
     h1=plot(time,100*X(1,:),'k','LineWidth',3); hold on;
-    h2=plot(time,100*X_est(1,:)','b-.'); 
+    h2=plot(time(toTarget),100*X_est(1,:)','b-.'); 
     h3=plot(time,100*X_estNT(1,:)','g-.'); 
 
     %Y-Position
     subplot(4,3,9); 
     h1=plot(time,100*X(2,:),'k','LineWidth',3); hold on;
-    h2=plot(time,100*X_est(2,:)','b-.'); 
+    h2=plot(time(toTarget),100*X_est(2,:)','b-.'); 
     h3=plot(time,100*X_estNT(2,:)','g-.'); 
 
     %X-Velocity
     subplot(4,3,11); 
     h1=plot(time,100*X(3,:),'k','LineWidth',3); hold on;
-    h2=plot(time,100*X_est(3,:)','b-.');
+    h2=plot(time(toTarget),100*X_est(3,:)','b-.');
     h3=plot(time,100*X_estNT(3,:)','g-.');
 
     subplot(4,3,12); 
     h1=plot(time,100*X(4,:),'k','LineWidth',3); hold on;
-    h2=plot(time,100*X_est(4,:)','b-.'); 
+    h2=plot(time(toTarget),100*X_est(4,:)','b-.'); 
     h3=plot(time,100*X_estNT(4,:)','g-.');
 
     
@@ -430,14 +442,15 @@ mXestNTAllSum = mean(X_estNTAll,3);
 mMUAll        = mean(squeeze(MU_estAll(2,:,:)),  2);
 mMUNTAll      = mean(squeeze(MU_estNTAll(2,:,:)),2);
 
-% Per-replicate RMSE [cm] for both filter variants. squeeze() drops the
-% singleton state-dim so we end up with a (nMC x 1) vector for each.
-truthX = reshape(X(1,:), 1, [], 1);
-truthY = reshape(X(2,:), 1, [], 1);
-xRMSE_PPAFGoal = squeeze(sqrt(mean( (100*(X_estAll(1,:,:)   - truthX)).^2 , 2)));
-yRMSE_PPAFGoal = squeeze(sqrt(mean( (100*(X_estAll(2,:,:)   - truthY)).^2 , 2)));
-xRMSE_PPAF     = squeeze(sqrt(mean( (100*(X_estNTAll(1,:,:) - truthX)).^2 , 2)));
-yRMSE_PPAF     = squeeze(sqrt(mean( (100*(X_estNTAll(2,:,:) - truthY)).^2 , 2)));
+% Per-replicate RMSE [cm] for both filter variants, over the steps up to the
+% target. squeeze() drops the singleton state-dim so we end up with a
+% (nMC x 1) vector for each.
+truthX = reshape(X(1,toTarget), 1, [], 1);
+truthY = reshape(X(2,toTarget), 1, [], 1);
+xRMSE_PPAFGoal = squeeze(sqrt(mean( (100*(X_estAll(1,toTarget,:)   - truthX)).^2 , 2)));
+yRMSE_PPAFGoal = squeeze(sqrt(mean( (100*(X_estAll(2,toTarget,:)   - truthY)).^2 , 2)));
+xRMSE_PPAF     = squeeze(sqrt(mean( (100*(X_estNTAll(1,toTarget,:) - truthX)).^2 , 2)));
+yRMSE_PPAF     = squeeze(sqrt(mean( (100*(X_estNTAll(2,toTarget,:) - truthY)).^2 , 2)));
 
 figure;
 subplot(2,2,1);

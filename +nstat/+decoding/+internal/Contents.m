@@ -9,5 +9,10 @@
 % computeGainMatrix    Woodbury-form posterior update (Plan Task 3.4).
 % defaultTolerances    Centralized EM tolerances (Plan Task 3.3).
 %
+% Also here:
+%
+% reachTargetTerms     State model given a target for its last step, used by
+%                      the PPAF and PPHF decoders.
+%
 % Visibility: package-private (callers must be in nstat.decoding or one
 % of its subpackages). Not part of the user-facing API.

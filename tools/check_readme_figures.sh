@@ -65,4 +65,7 @@ echo
 
 MATLAB_CMD="addpath(genpath(pwd)); report = check_readme_figures('FailOnDrift', true);"
 
-"$MATLAB_BIN" -batch "$MATLAB_CMD"
+# -nodisplay: eight figures change in size or layout with the display that
+# MATLAB finds, so the same code could fail this check on another day. The
+# committed gallery is drawn without a display too.
+"$MATLAB_BIN" -nodisplay -batch "$MATLAB_CMD"

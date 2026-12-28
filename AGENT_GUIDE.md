@@ -459,7 +459,7 @@ to `docs/figures/simulink/`.
 | Add a hybrid (discrete+continuous) state | `PPHybridFilter` / `PPHybridFilterLinear`. |
 | Add a unit test | `tests/`. Follow `matlab.unittest.TestCase`. Use a closed-form expected output — do NOT rely on parity baselines for math correctness. |
 | Change figure style | `nstat.setPlotStyle('modern'|'legacy')`. |
-| Regenerate paper figures | `build_paper_examples` (all) or `exampleNN_*('ExportFigures',true,...)` (one). |
+| Regenerate paper figures | `build_paper_examples` (all; start MATLAB with `-nodisplay` before you commit them) or `exampleNN_*('ExportFigures',true,...)` (one). |
 | Find a method on a class | `methods('ClassName')` then `help ClassName.methodName`. |
 | Get to the doc page | `nstatOpenHelpPage('AnalysisExamples.html')` from MATLAB; or open `helpfiles/<name>.html` directly. |
 

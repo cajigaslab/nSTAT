@@ -1,6 +1,6 @@
 # nSTAT Release Notes
 
-## Unreleased
+## v1.7.0 — 27-Dec-2026
 
 Corrected decoding toward a reach target (results change), and hardening of
 the release gate.

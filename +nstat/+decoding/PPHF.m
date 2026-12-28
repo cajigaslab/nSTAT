@@ -16,7 +16,7 @@ classdef PPHF
  % PPHybridFilterLinear - Hybrid filter for canonical-link linear CIF.
  % PPHybridFilter - Hybrid filter for general (symbolic) CIF.
  %
- % Refs: Srinivasan, Eden, Mitter & Brown 2007, Neural Comput 19:1490-1518;
+ % Refs: Srinivasan, Eden, Mitter & Brown 2007, J Neurophysiol 98:2456-2475;
  %.B.8 PPHF derivation;
  %.C.3 Srinivasan derivation.
 

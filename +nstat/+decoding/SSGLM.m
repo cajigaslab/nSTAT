@@ -13,9 +13,11 @@ classdef SSGLM
  %
  % Static methods:
  % PPSS_EMFB -- Forward-backward EM variant.
- % PPSS_EM -- Main EM loop with ring-buffer parameter history.
+ % PPSS_EM -- Main EM loop; stops on the parameters, returns the best step.
  % PPSS_EStep -- Forward-backward E-step.
  % PPSS_MStep -- Closed-form M-step (Q, gamma).
+ % observedLogll -- Log-likelihood of the observed spikes (Eqs. A6-A7).
+ % posteriorLogDet -- Log determinant of the joint posterior covariance.
  %
  % Cross-cluster calls in the E-step are rewired directly to
  % nstat.decoding.KalmanFilter.* (kalman_smootherFromFiltered) so EM
@@ -46,6 +48,7 @@ classdef SSGLM
  tolRel = nstat.Defaults.EM_TolRel;
  llTol = nstat.Defaults.EM_LogLTol;
  stoppingCriteria=0;
+ best=[]; % the pass with the highest log-likelihood
 
  minTime=0;
  maxTime=(size(dN,2)-1)*delta;
@@ -104,6 +107,12 @@ classdef SSGLM
  end
  end
 
+ % FIX: keep the states with the variances of the same pass. The states
+ % came from the last pass and Qhat from the best one.
+ if(isempty(best) || logll(cnt)>best.logll)
+ best=struct('xK',xK,'WK',WK,'Wku',Wku,'Qhat',Qhat(:,cnt+1),'gammahat',gammahat(cnt+1,:),'logll',logll(cnt));
+ end
+
  xK0=xK(:,1);
  if(cnt==1)
  dLikelihood(cnt+1)=inf;
@@ -130,42 +139,35 @@ classdef SSGLM
  stoppingCriteria=1;
  display(['EMFB converged at iteration:' num2str(cnt) ' b/c change in params was within criteria']);
  end
- if(abs(dLikelihood(cnt))<llTol || dLikelihood(cnt)<0)
+ if(abs(dLikelihood(cnt))<llTol || dLikelihood(cnt)<0 || ~isfinite(logll(cnt-1)))
  stoppingCriteria=1;
- display(['EMFB stopped at iteration:' num2str(cnt) ' b/c change in likelihood was negative']);
+ display(['EMFB stopped at iteration:' num2str(cnt) ' b/c the likelihood stopped rising']);
  end
 
  end
 
- maxLLIndex = find(logll == max(logll),1,'first');
- if(maxLLIndex==1)
- maxLLIndex=cnt-1;
- elseif(isempty(maxLLIndex))
- maxLLIndex = 1; 
- end
-
- xKFinal = xK;
- x0Final=xK(:,1);
- WKFinal = WK;
- WkuFinal = Wku;
- QhatAll =Qhat(:,1:maxLLIndex+1);
- Qhat = Qhat(:,maxLLIndex+1);
- gammahatAll =gammahat(1:maxLLIndex+1);
- gammahat = gammahat(maxLLIndex+1,:);
- logll = logll(maxLLIndex);
+ xKFinal = best.xK;
+ x0Final=xKFinal(:,1);
+ WKFinal = best.WK;
+ WkuFinal = best.Wku;
+ QhatAll =Qhat;
+ Qhat = best.Qhat;
+ gammahatAll =gammahat;
+ gammahat = best.gammahat;
+ logll = best.logll;
 
  K=size(dN,1);
  SumXkTermsFinal = diag(Qhat(:,:,end))*K;
- logllFinal=logll(end);
  McInfo=100;
  McCI = 3000;
 
  nIter = [];%[nIter1,nIter2,nIter3];
  
  
- K = size(dN,1); 
- R=size(xK,1);
- logllobs = logll+R*K*log(2*pi)+K/2*log(det(diag(Qhat)))+ 1/2*trace(diag(Qhat)\SumXkTermsFinal);
+ % FitResult keeps the expected log-likelihood of the spikes given the
+ % states, because its AIC counts the states of every trial as parameters.
+ % Removing the state terms from logll (Eq. A6) leaves it.
+ logllobs = logll-1/2*nstat.decoding.SSGLM.posteriorLogDet(WKFinal,WkuFinal)+K/2*sum(log(max(Qhat,eps)));
 
  InfoMat = DecodingAlgorithms.estimateInfoMat(fitType,dN,HkAll,A,x0Final,xKFinal,WKFinal,WkuFinal,Qhat,gammahat,windowTimes,SumXkTermsFinal,delta,McInfo);
  fitResults = DecodingAlgorithms.prepareEMResults(fitType,neuronName,dN,HkAll,xKFinal,WKFinal,Qhat,gammahat,windowTimes,delta,InfoMat,logllobs);
@@ -174,6 +176,19 @@ classdef SSGLM
 
  end
  function [xKFinal,WKFinal, WkuFinal,Qhat,gammahat,logll,QhatAll,gammahatAll,nIter,negLL]=PPSS_EM(A,Q0,x0,dN,fitType,delta,gamma0,windowTimes, numBasis,Hk)
+ %PPSS_EM EM for the state-space GLM (Czanner et al. 2008).
+ %
+ % The loop ends when the parameters settle, when the log-likelihood changes
+ % by less than nstat.Defaults.EM_LogLTol, or after nstat.Defaults.EM_MaxIter
+ % steps. It returns the step with the highest log-likelihood of the observed
+ % spikes. The E-step is approximate, so that value can fall; a fall does not
+ % end the loop.
+ %
+ % logll -- log-likelihood of the observed spikes at the returned step
+ % QhatAll -- one column per step, start value first
+ % gammahatAll -- one row per step, start value first
+ % nIter -- number of steps; EM_MaxIter means that the limit was reached
+ % negLL -- 1 if the log-likelihood fell after the returned step
  if(nargin<9 || isempty(numBasis))
  numBasis = 20;
  end
@@ -195,107 +210,57 @@ classdef SSGLM
  fitType = 'poisson';
  end
 
- minTime=0;
- maxTime=(size(dN,2)-1)*delta;
- K=size(dN,1);
-
- % tol = 1e-3; %absolute change;
- tolAbs = nstat.Defaults.EM_TolAbs;
- tolRel = nstat.Defaults.EM_TolRel;
- llTol = nstat.Defaults.EM_LogLTol;
- cnt=1;
-
- maxIter = 100;
-
  if(numel(Q0)==length(Q0)^2)
  Q0=diag(Q0); %turn Q into a vector
  end
- numToKeep=10;
- Qhat = zeros(length(Q0),numToKeep);
- Qhat(:,1)=Q0;
- gammahat=zeros(numToKeep,length(gamma0));
- gammahat(1,:)=gamma0;
-% QhatNew=Q0;
-% gammahatNew(1,:)=gamma0;
- cnt=1;
- dLikelihood(1)=inf;
- % logll(1)=-inf;
- x0hat = x0;
- negLL=0;
- 
- %Forward EM
- stoppingCriteria =0;
-% logllNew= -inf;
- while(stoppingCriteria~=1 && cnt<=maxIter)
- storeInd = mod(cnt-1,numToKeep)+1; %make zero-based then mod, then add 1
- storeIndP1= mod(cnt,numToKeep)+1;
- storeIndM1= mod(cnt-2,numToKeep)+1;
- [xK{storeInd},WK{storeInd},Wku{storeInd},logll(cnt),SumXkTerms,sumPPll]=...
- nstat.decoding.SSGLM.PPSS_EStep(A,Qhat(:,storeInd),x0hat,dN,Hk,fitType,delta,gammahat(storeInd,:),numBasis);
- 
- [Qhat(:,storeIndP1),gammahat(storeIndP1,:)] = nstat.decoding.SSGLM.PPSS_MStep(dN,Hk,fitType,xK{storeInd},WK{storeInd},gammahat(storeInd,:),delta,SumXkTerms,windowTimes);
- if(cnt==1)
- dLikelihood(cnt+1)=inf;
- else
- dLikelihood(cnt+1)=(logll(cnt)-logll(cnt-1));%./abs(logll(cnt-1));
+ QhatAll=Q0(:);
+ gammahatAll=gamma0(:)';
+ best=[];
+ lastLL=-inf;
+ nIter=0;
+
+ % FIX: the loop ended when the expected complete-data log-likelihood
+ % (Eq. A2) fell. That value falls at once when Q has to grow from Q0, so
+ % EM returned Q0 after two or three steps. The likelihood of the spikes
+ % needs the second term of Eq. A6; see observedLogll.
+ while(nIter<nstat.Defaults.EM_MaxIter)
+ Qcur=QhatAll(:,end);
+ gammacur=gammahatAll(end,:);
+ [xK,WK,Wku,expectedLL,SumXkTerms]=nstat.decoding.SSGLM.PPSS_EStep(A,Qcur,x0,dN,Hk,fitType,delta,gammacur,numBasis);
+ ll=nstat.decoding.SSGLM.observedLogll(expectedLL,WK,Wku);
+ nIter=nIter+1;
+ if(isempty(best) || ll>best.logll)
+ best=struct('step',nIter,'xK',xK,'WK',WK,'Wku',Wku,'logll',ll);
  end
 
- if(mod(cnt,25)==0)
- figure(1);
- subplot(1,2,1); surf(xK{storeInd});
- subplot(1,2,2); plot(logll); ylabel('Log Likelihood');
- end
- 
- dQvals = abs(sqrt(Qhat(:,storeInd))-sqrt(Qhat(:,storeIndM1)));
- dGamma = abs(gammahat(storeInd,:)-gammahat(storeIndM1,:));
- dMax = max([dQvals',dGamma]);
+ [Qnew,gammanew]=nstat.decoding.SSGLM.PPSS_MStep(dN,Hk,fitType,xK,WK,gammacur,delta,SumXkTerms,windowTimes);
+ QhatAll(:,end+1)=Qnew; %#ok<AGROW>
+ gammahatAll(end+1,:)=gammanew; %#ok<AGROW>
 
- dQRel = max(abs(dQvals./sqrt(Qhat(:,storeIndM1))));
- dGammaRel = max(abs(dGamma./gammahat(storeIndM1,:)));
- dMaxRel = max([dQRel,dGammaRel]);
+ sdcur=sqrt(max(Qcur,1e-30));
+ change=[abs(sqrt(max(Qnew(:),1e-30))-sdcur);abs(gammanew-gammacur)'];
+ relChange=change./[sdcur;max(abs(gammacur),1e-30)'];
+ if(max(change)<nstat.Defaults.EM_TolAbs && max(relChange)<nstat.Defaults.EM_TolRel)
+ display([' EM converged at iteration# ' num2str(nIter) ' b/c change in params was within criteria']);
+ break;
+ end
+ if(abs(ll-lastLL)<nstat.Defaults.EM_LogLTol)
+ display([' EM converged at iteration# ' num2str(nIter) ' b/c change in likelihood was within criteria']);
+ break;
+ end
+ lastLL=ll;
+ end
 
- 
- cnt=(cnt+1);
- if(dMax<tolAbs && dMaxRel<tolRel)
- stoppingCriteria=1;
- display([' EM converged at iteration# ' num2str(cnt-1) ' b/c change in params was within criteria']);
- negLL=0;
- end
- if(abs(dLikelihood(cnt))<llTol || dLikelihood(cnt)<0)
- stoppingCriteria=1;
- display([' EM stopped at iteration# ' num2str(cnt-1) ' b/c change in likelihood was negative']);
- negLL=1;
- end
- 
+ xKFinal=best.xK;
+ WKFinal=best.WK;
+ WkuFinal=best.Wku;
+ Qhat=QhatAll(:,best.step);
+ gammahat=gammahatAll(best.step,:);
+ logll=best.logll;
+ negLL=double(best.step<nIter);
 
  end
 
- maxLLIndex = find(logll == max(logll),1,'first');
- maxLLIndMod = mod(maxLLIndex-1,numToKeep)+1;
- if(maxLLIndex==1)
-% maxLLIndex=cnt-1;
- maxLLIndex =1;
- maxLLIndMod = 1;
- elseif(isempty(maxLLIndex))
- maxLLIndex = 1; 
- maxLLIndMod = 1;
-% else
-% maxLLIndMod = mod(maxLLIndex,numToKeep); 
- 
- end
- nIter = cnt-1; 
-% maxLLIndMod
- xKFinal = xK{maxLLIndMod};
- WKFinal = WK{maxLLIndMod};
- WkuFinal = Wku{maxLLIndMod};
- QhatAll =Qhat(:,1:maxLLIndMod);
- Qhat = Qhat(:,maxLLIndMod);
- gammahatAll =gammahat(1:maxLLIndMod);
- gammahat = gammahat(maxLLIndMod,:);
- logll = logll(maxLLIndex);
- 
- end
- 
  % Subroutines for the PPSS_EM algorithm
  function [x_K,W_K,Wku,logll,sumXkTerms,sumPPll]=PPSS_EStep(A,Q,x0,dN,HkAll,fitType,delta,gamma,numBasis)
 
@@ -436,7 +401,7 @@ classdef SSGLM
  % stimEffect=exp(stimK + Wk*0.5);
  ExplambdaDelta =stimEffect.*histEffect;
  ExplogLD = (stimK + (gamma*Hk')');
- sumPPll=sum(dN(k,:)'.*ExplogLD - ExplambdaDelta);
+ sumPPll=sumPPll+sum(dN(k,:)'.*ExplogLD - ExplambdaDelta); % FIX: was the last trial only
 
  end
  elseif(strcmp(fitType,'binomial'))
@@ -453,13 +418,15 @@ classdef SSGLM
  %E(f(x)]=f(x_hat) + 1/2sigma_x^2 * d^2/dx*f(x_hat)
  %This is applied to log(1+exp(x_K))
  % 
- sumPPll=sum(dN(k,:)'.*ExplogLD - ExplambdaDelta);
+ sumPPll=sumPPll+sum(dN(k,:)'.*ExplogLD - ExplambdaDelta); % FIX: was the last trial only
  end
 
  end
  R=numBasis;
 
- logll = -R*K*log(2*pi)-K/2*log(det(Q)) + sumPPll - 1/2*trace(pinv(Q)*sumXkTerms);
+ % FIX: sum of logs. det(Q) underflows to 0 for many small variances.
+ logdetQ = sum(log(max(eig(Q),eps)));
+ logll = -R*K*log(2*pi)-K/2*logdetQ + sumPPll - 1/2*trace(pinv(Q)*sumXkTerms);
 
  end
  function [Qhat,gamma_new] = PPSS_MStep(dN,HkAll,fitType,x_K,W_K,gamma, delta,sumXkTerms,windowTimes)
@@ -581,6 +548,45 @@ classdef SSGLM
  end
 
  % pause;
+ end
+
+ function logll = observedLogll(expectedLogll,WK,Wku)
+ %OBSERVEDLOGLL log-likelihood of the spikes of a state-space GLM, up to a
+ % constant (Czanner et al. 2008, Eqs. A6-A7): the expected complete-data
+ % log-likelihood, which PPSS_EStep returns, minus the expected log posterior
+ % of the states. Returns -Inf for a failed step.
+ [R,~,K]=size(WK);
+ % PPSS_EStep subtracts R*K*log(2*pi), twice the constant of Eq. A2.
+ logll=expectedLogll+R*K*(log(2*pi)+0.5)+0.5*nstat.decoding.SSGLM.posteriorLogDet(WK,Wku);
+ if(~isfinite(logll))
+ logll=-inf;
+ end
+ end
+
+ function logdet = posteriorLogDet(WK,Wku)
+ %POSTERIORLOGDET log determinant of the joint posterior covariance of the
+ % states of all trials. The posterior is a Markov chain over trials, so the
+ % determinant is the product of the determinants of Cov(x_k | x_(k+1), spikes)
+ % and of the last trial. Returns NaN when a covariance is not positive definite.
+ K=size(WK,3);
+ logdet=0;
+ for k=1:K
+ S=WK(:,:,k);
+ if(k<K)
+ C=Wku(:,:,k,k+1);
+ S=S-C*(WK(:,:,k+1)\C');
+ end
+ if(any(~isfinite(S(:))))
+ logdet=NaN;
+ return;
+ end
+ [L,notPD]=chol((S+S')/2);
+ if(notPD)
+ logdet=NaN;
+ return;
+ end
+ logdet=logdet+2*sum(log(diag(L)));
+ end
  end
 
  function W = robustPsdInverse(invW, dim, ridge)

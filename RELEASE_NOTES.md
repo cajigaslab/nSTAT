@@ -1,5 +1,39 @@
 # nSTAT Release Notes
 
+## Unreleased
+
+**Results change if you used `SSGLM.PPSS_EM`, `SSGLM.PPSS_EMFB` or
+`nstColl.ssglm`. Run those fits again.**
+
+### State-space GLM
+
+- **`PPSS_EM` no longer stops too early.** It ended as soon as the expected
+  complete-data log-likelihood fell. That value leaves out the second term of
+  Eq. A6 in Czanner et al. (2008), and it falls at once when the variance
+  between trials has to grow from its start value. EM then returned the start
+  value after two or three steps, so changes across trials came out too small.
+  The loop now ends when the parameters settle and returns the step with the
+  highest log-likelihood of the observed spikes (Eqs. A6-A7).
+- **The E-step counts the spikes of every trial.** `sumPPll` was overwritten in
+  each pass of the loop over trials, so the log-likelihood held the spikes of
+  the last trial only. The log-likelihood also no longer becomes infinite when
+  there are many basis functions with small variances.
+- **`PPSS_EMFB` runs again** and returns the states, variances and history
+  weights of its best pass. The states came from the last pass before.
+  `prepareEMResults` called `FitResult` without the log-likelihood, so every
+  call ended in an error.
+- **`nstColl.ssglm` returns the right outputs.** `Qhat` held the
+  cross-covariance of the states, `gammahat` held `Qhat`, and `logll` held
+  `gammahat`. The rate, AIC and BIC in its `FitResult` were built from these.
+- `logll` is now the log-likelihood of the observed spikes. `QhatAll` and
+  `gammahatAll` hold every step, start value first. They held the last ten
+  steps before, out of order. `PPSS_EM` no longer draws into figure 1 every
+  25 steps.
+- The stored fit `data/SSGLMExampleData.mat`, which paper Example 3 loads, was
+  made before this correction and is unchanged.
+- New test `testSSGLMConvergence` compares with exact integration. On the same
+  spikes, nSTAT-python (which has the same correction) gives the same values.
+
 ## v1.7.0 — 27-Dec-2026
 
 Corrected decoding toward a reach target (results change), and hardening of

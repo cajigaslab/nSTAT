@@ -15,8 +15,8 @@ change.
 - **An empty `data` folder no longer hides a complete one.**
   `getPaperDataDirs` stopped at the first `data` folder. In a fresh clone or
   release that is the toolbox's own, which holds only a README, so the search
-  never got further. It now stops at the first complete copy. A second nSTAT
-  on the MATLAB path no longer makes a missing folder look complete.
+  never got further. It now stops at the first complete copy. Data folders on
+  the MATLAB path no longer make a missing copy look complete.
 - **The examples find the toolbox by its code.** They took the parent of the
   data folder as the toolbox folder and changed to it. With the data inside
   another copy of nSTAT, MATLAB would have run the classes of that copy.

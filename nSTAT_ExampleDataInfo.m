@@ -46,8 +46,9 @@ info.requiredFiles = { ...
     fullfile(info.dataDir, 'Place Cells', 'PlaceCellDataAnimal1.mat')
     fullfile(info.dataDir, 'PlaceCellAnimal1Results.mat')
     fullfile(info.dataDir, 'SSGLMExampleData.mat')};
-% Not exist(name, 'file'): it also searches the MATLAB path. For the name
-% /data/PSTH/Results.mat it finds data/PSTH/Results.mat of any toolbox there.
+% Not exist(name, 'file'): it also searches the MATLAB path. If the path holds
+% the data folders of an nSTAT, exist finds its data/PSTH/Results.mat for the
+% name /data/PSTH/Results.mat.
 info.isInstalled = all(isfile(info.requiredFiles));
 end
 

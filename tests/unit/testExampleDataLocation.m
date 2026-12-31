@@ -94,11 +94,11 @@ classdef testExampleDataLocation < matlab.unittest.TestCase
 
         function testCopyOnThePathIsNotTakenForAnotherFolder(tc)
             % The search ends at the root of the file system. There,
-            % exist('/data/PSTH/Results.mat', 'file') is 2 if a folder on
-            % the MATLAB path has data/PSTH/Results.mat.
+            % exist('/data/PSTH/Results.mat', 'file') is 2 if the MATLAB
+            % path holds a folder that ends in data/PSTH and has the file.
             otherCopy = fullfile(tc.WorkDir, 'other');
             writeStandInData(fullfile(otherCopy, 'data'));
-            addpath(otherCopy);
+            addpath(genpath(otherCopy));
             root = tc.WorkDir;
             while ~strcmp(fileparts(root), root)
                 root = fileparts(root);

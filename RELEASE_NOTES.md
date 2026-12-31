@@ -1,5 +1,39 @@
 # nSTAT Release Notes
 
+## Unreleased
+
+**Results change if you used the state-space GLM (`nstColl.ssglm`, `PPSS_EM`
+or `PPSS_EMFB`). Run those fits again.**
+
+### State-space GLM
+
+- **`nstColl.ssglm` returns its outputs in the right order.** It left out one
+  output of `PPSS_EM`. `Qhat` held the covariances between trials, `gammahat`
+  the variances and `logll` the history coefficients, and the `FitResult` was
+  built from these. Without history windows the method stopped with an error.
+- **`PPSS_EM` no longer stops too early.** It ended as soon as the expected
+  complete-data log-likelihood fell. That value leaves out the second term of
+  Eq. A6 in Czanner et al. (2008), and it falls at once when the variance
+  between trials has to grow from its start value. EM then returned the start
+  value after two or three steps, so changes across trials came out too
+  small. The loop now ends when the parameters settle, or after 100 steps,
+  and returns the step with the highest log-likelihood of the observed spikes
+  (Eqs. A6-A7). That log-likelihood is the output `logll`.
+- **AIC and BIC count the spikes of every trial.** They counted the last
+  trial only, so they were far too low and favored the state-space GLM over
+  every other model. `dev`, `AIC`, `BIC` and `logLL` of the `FitResult` are now
+  computed as in `Analysis.GLMFit` and can be compared with those of a PSTH
+  model. The 2012 paper gives no AIC or BIC for this model.
+- **`PPSS_EMFB` returns its `FitResult`.** It stopped with an error while
+  building it. The states now belong to the same pass as the parameters;
+  they came from the last pass before.
+- The log-likelihood of `PPSS_EStep` no longer becomes infinite when there are
+  many basis functions with small variances.
+- `PPSS_EM` returns the whole parameter history (`QhatAll`, `gammahatAll`); it
+  kept the last ten steps, out of order. It no longer draws into figure 1.
+- `nSTATPaperExamples` compares the PSTH model and the saved state-space fit
+  by their log-likelihoods. The AIC and BIC in that saved fit are wrong.
+
 ## v1.7.1 — 31-Dec-2026
 
 Example data from a shared folder, and two installation fixes. No results

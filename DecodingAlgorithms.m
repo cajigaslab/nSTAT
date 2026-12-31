@@ -246,7 +246,7 @@ classdef DecodingAlgorithms
  'nstat.decoding.SSGLM.PPSS_MStep instead.']);
  [varargout{1:nargout}] = nstat.decoding.SSGLM.PPSS_MStep(varargin{:});
  end
- function fitResults=prepareEMResults(fitType,neuronNumber,dN,HkAll,xK,WK,Q,gamma,windowTimes,delta,informationMatrix,logll)
+ function fitResults=prepareEMResults(fitType,neuronNumber,dN,HkAll,xK,WK,Q,gamma,windowTimes,delta,informationMatrix)
 
  [numBasis, K] =size(xK);
  SE = sqrt(abs(diag(inv(informationMatrix))));
@@ -255,7 +255,10 @@ classdef DecodingAlgorithms
  for k=1:K
  seXK = [seXK; sqrt(diag(WK(:,:,k)))];
  end
- statsStruct.beta=[xKbeta;(Q(:,end));gamma(end,:)'];
+ statsStruct.beta=[xKbeta;(Q(:,end))];
+ if(~isempty(windowTimes))
+ statsStruct.beta=[statsStruct.beta;gamma(end,:)'];
+ end
  statsStruct.se =[seXK;SE];
  covarianceLabels = cell(1,numBasis);
  for r=1:numBasis
@@ -347,7 +350,7 @@ classdef DecodingAlgorithms
  tc{1} = TrialConfig(otherLabels,sampleRate,histObj,[]); 
  numBasisStr=num2str(numBasis);
  numHistStr = num2str(length(windowTimes)-1);
- if(~isempty(histObj))
+ if(~isempty(windowTimes))
  tc{1}.setName(['SSGLM(N_{b}=', numBasisStr,')+Hist(N_{h}=',numHistStr,')']);
  else
  tc{1}.setName(['SSGLM(N_{b}=', numBasisStr,')']);
@@ -369,10 +372,20 @@ classdef DecodingAlgorithms
  '\Lambda(t)','time',...
  's','Hz',strcat('\lambda_{',lambdaIndexStr,'}'));
 
- AIC = 2*length(otherLabels)-2*logll;
- BIC = -2*logll+length(otherLabels)*log(length(lambdaData));
-
- dev=-2*logll;
+ % The rates at the estimated states give dev, AIC, BIC and logLL as in
+ % Analysis.GLMFit, so the fit can be compared with a PSTH or another GLM.
+ % AIC and BIC count the states of every trial as parameters.
+ y = reshape(dN',[],1);
+ p = max(lambdaData*delta,eps);
+ logLL = sum(y.*log(p) + (1-y).*log(max(1-p,eps)));
+ if(strcmp(fitType,'poisson'))
+ fired = y>0;
+ dev = 2*sum(y(fired).*log(y(fired)./p(fired))) - 2*sum(y-p);
+ else
+ dev = -2*logLL;
+ end
+ AIC = 2*length(otherLabels)+dev;
+ BIC = length(otherLabels)*log(length(y))+dev;
  b{1} = statsStruct.beta;
  stats{1} = statsStruct;
 
@@ -386,7 +399,7 @@ classdef DecodingAlgorithms
  XvalTime{1} = [];
  spikeTraining = currSpikes;
 
- fitResults=FitResult(spikeTraining,labels,numHist,histObj,ensHistObj,lambda,b, dev, stats,AIC,BIC,configColl,XvalData,XvalTime,distrib);
+ fitResults=FitResult(spikeTraining,labels,numHist,histObj,ensHistObj,lambda,b, dev, stats,AIC,BIC,logLL,configColl,XvalData,XvalTime,distrib);
  DTCorrection=1;
  makePlot=0;
  Analysis.KSPlot(fitResults,DTCorrection,makePlot);

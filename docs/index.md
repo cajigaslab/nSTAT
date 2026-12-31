@@ -118,11 +118,13 @@ results = nstat.decoding.PPLFP.PPLFP_EM(...);
 
 ```matlab
 % SSGLM (Czanner et al. 2008) tracks how GLM coefficients drift across trials.
-% Canonical implementation: nstat.decoding.SSGLM (extracted Phase 3, v1.4).
-results = nstat.decoding.SSGLM.PPSS_EMFB(trial, configColl, sampleRate);
+% trials is an nstColl with one spike train per trial of the same neuron.
+windowTimes = 0:0.001:0.003;   % windows of the spike history (s)
+numBasis    = 25;              % pulses that divide the trial
+[xK, WK, Q, histCoeffs, logLL, fit] = trials.ssglm(windowTimes, numBasis, [], 'poisson');
 
-figure; plot(results.stimulusGain);
-title('Per-trial stimulus gain (learning curve)');
+figure; imagesc(exp(xK)*trials.sampleRate); axis xy; colorbar;
+xlabel('Trial'); ylabel('Part of the trial'); title('Stimulus effect (spikes/s)');
 ```
 
 Useful for: learning curves, plasticity, task-state drift, anything where one

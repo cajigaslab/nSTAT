@@ -40,9 +40,10 @@ or `PPSS_EMFB`). Run those fits again.**
   variance between trials, and the same wrong second derivative for binomial
   fits. In simulated data the standard errors of `Q` were 3 to 30 times too
   small, and those of binomial history coefficients about 20 times. They now
-  agree with the curvature of the log-likelihood. A variance whose likelihood is
-  highest at zero has no such standard error: it is NaN now. Before, the root of
-  the absolute value of a negative number was reported.
+  agree with the curvature of the log-likelihood. The standard error is NaN
+  where the log-likelihood does not curve down, because it is highest at a
+  variance of zero or because the spikes do not determine the variance. Before,
+  the root of the absolute value of a negative number was reported.
 - Fits with a history window that never holds a spike, such as a refractory
   period, are faster. `PPSS_MStep` took 300 steps to reach the limit for the
   coefficient of that window. The estimates are the same.

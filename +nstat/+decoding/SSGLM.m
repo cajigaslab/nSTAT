@@ -232,8 +232,9 @@ classdef SSGLM
  xKFinal = xK; WKFinal = WK; WkuFinal = Wku;
  end
 
- % M-step for the state before trial 1: the one from which trial 1 needs no
- % step. The sum of the squared steps, from which Q follows, changes with it.
+ % M-step for the state before trial 1 (Eq. A5): the one from which trial 1
+ % needs no step. The sum of the squared steps, from which Q follows,
+ % changes with it.
  x0New = pinv(A)*xK(:,1);
  firstOld = xK(:,1)-A*x0;
  firstNew = xK(:,1)-A*x0New;

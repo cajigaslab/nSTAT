@@ -12,7 +12,10 @@ function opts = nSTAT_Install(varargin)
 %   CleanUserPathPrefs (default false) Remove stale user MATLAB path entries.
 %   DownloadExampleData (default 'prompt') Prompt, download, or skip the
 %                     external figshare paper-example data package. Accepts
-%                     true/'always', false/'never', or 'prompt'.
+%                     true/'always', false/'never', or 'prompt'. While the
+%                     environment variable NSTAT_DATA_DIR names a folder with
+%                     the data, that copy is used and nothing is downloaded
+%                     (see nSTAT_ExampleDataInfo).
 %   SavePath          (default true)  Persist the updated MATLAB search
 %                     path to the system pathdef.m via savepath. Interactive
 %                     installs want this (the whole point is a path that
@@ -53,6 +56,7 @@ helpDir = fullfile(rootDir, 'helpfiles');
 
 display('Configuring nSTAT MATLAB runtime search path');
 removeExistingRootPaths(rootDir);
+addpath(rootDir, '-begin');  % The next step calls nSTAT_ExampleDataInfo.
 maybeInstallExampleData(rootDir, opts.DownloadExampleData);
 runtimePaths = collectRuntimePaths(rootDir);
 if isempty(runtimePaths)
@@ -213,6 +217,20 @@ function maybeInstallExampleData(rootDir, mode)
 info = nSTAT_ExampleDataInfo(rootDir);
 if info.isInstalled
     display('nSTAT example data already present');
+    return;
+end
+
+if info.isCustomDataDir
+    % The folder may be a copy that others share: never download into it.
+    message = sprintf([ ...
+        'The folder in NSTAT_DATA_DIR does not hold the complete nSTAT ', ...
+        'example data: %s. Nothing was downloaded. Set the variable to the ', ...
+        'folder of a complete copy, or clear it with ', ...
+        'setenv(''NSTAT_DATA_DIR'','''') and run nSTAT_Install again.'], info.dataDir);
+    if strcmp(mode, 'always')
+        error('nSTAT:ExampleDataDirIncomplete', '%s', message);
+    end
+    warning('nSTAT:ExampleDataDirIncomplete', '%s', message);
     return;
 end
 

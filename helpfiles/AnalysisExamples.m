@@ -17,13 +17,8 @@
 % load the rat trajectory and spiking data;
 close all;
 warning off;
-installPath = which('nSTAT_Install');
-if isempty(installPath)
-    error('AnalysisExamples:MissingInstallPath', ...
-        'Could not locate nSTAT_Install.m on the MATLAB path.');
-end
-glmDataPath = fullfile(fileparts(installPath), 'data', 'glm_data.mat');
-load(glmDataPath);
+dataDir = getPaperDataDirs();
+load(fullfile(dataDir, 'glm_data.mat'));
 
 %%
 % visualize the raw data

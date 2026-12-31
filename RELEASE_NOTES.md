@@ -1,5 +1,36 @@
 # nSTAT Release Notes
 
+## v1.7.1 — 31-Dec-2026
+
+Example data from a shared folder, and two installation fixes. No results
+change.
+
+### Example data in a shared folder
+
+- **New: `NSTAT_DATA_DIR`.** Set this environment variable to a folder with
+  the paper-example dataset, and the examples use that copy. A lab can keep
+  one copy for everyone. `nSTAT_Install` then neither asks for the data nor
+  downloads them. nSTAT-python reads the same variable. The preserved 2012
+  live script `nSTATPaperExamples.mlx` does not; `nSTATPaperExamples.m` does.
+- **An empty `data` folder no longer hides a complete one.**
+  `getPaperDataDirs` stopped at the first `data` folder. In a fresh clone or
+  release that is the toolbox's own, which holds only a README, so the search
+  never got further. It now stops at the first complete copy. Data folders on
+  the MATLAB path no longer make a missing copy look complete.
+- **The examples find the toolbox by its code.** They took the parent of the
+  data folder as the toolbox folder and changed to it. With the data inside
+  another copy of nSTAT, MATLAB would have run the classes of that copy.
+- Paper Example 5 no longer needs the dataset. It never read it.
+- **`nSTAT_Install` works from any folder.** Called by name while another
+  folder was current, as after an installation from the `.mltbx`, it stopped
+  with "Undefined function 'nSTAT_ExampleDataInfo'".
+- **Example 5 runs in a copy made without Git LFS.** `CovariateSample.mat`
+  and `paperHybridFilterExample.mat` in `helpfiles` were stored in Git LFS.
+  GitHub's ZIP file, or a clone on a machine without git-lfs, had a short text
+  file in place of each, so paper Example 5, `nSTATPaperExamples`,
+  `HybridFilterExample`, `CovCollExamples` and `TrialExamples` stopped with
+  "Unable to read file". The two files (97 KB) are now stored in Git itself.
+
 ## v1.7.0 — 27-Dec-2026
 
 Corrected decoding toward a reach target (results change), and hardening of

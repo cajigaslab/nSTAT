@@ -97,13 +97,8 @@ table td { padding:7px 5px; text-align:left; vertical-align:top; border:1px soli
 <span class="comment">% load the rat trajectory and spiking data;</span>
 close <span class="string">all</span>;
 warning <span class="string">off</span>;
-installPath = which(<span class="string">'nSTAT_Install'</span>);
-<span class="keyword">if</span> isempty(installPath)
-    error(<span class="string">'AnalysisExamples2:MissingInstallPath'</span>, <span class="keyword">...</span>
-        <span class="string">'Could not locate nSTAT_Install.m on the MATLAB path.'</span>);
-<span class="keyword">end</span>
-glmDataPath = fullfile(fileparts(installPath), <span class="string">'data'</span>, <span class="string">'glm_data.mat'</span>);
-load(glmDataPath);
+dataDir = getPaperDataDirs();
+load(fullfile(dataDir, <span class="string">'glm_data.mat'</span>));
 
 nst = nspikeTrain(spiketimes);
 baseline = Covariate(T,ones(length(xN),1),<span class="string">'Baseline'</span>,<span class="string">'time'</span>,<span class="string">'s'</span>,<span class="string">''</span>,{<span class="string">'mu'</span>});
@@ -231,13 +226,8 @@ Analyzing Configuration #11: Neuron #1
 % load the rat trajectory and spiking data;
 close all;
 warning off;
-installPath = which('nSTAT_Install');
-if isempty(installPath)
-    error('AnalysisExamples2:MissingInstallPath', ...
-        'Could not locate nSTAT_Install.m on the MATLAB path.');
-end
-glmDataPath = fullfile(fileparts(installPath), 'data', 'glm_data.mat');
-load(glmDataPath);
+dataDir = getPaperDataDirs();
+load(fullfile(dataDir, 'glm_data.mat'));
 
 nst = nspikeTrain(spiketimes);
 baseline = Covariate(T,ones(length(xN),1),'Baseline','time','s','',{'mu'});

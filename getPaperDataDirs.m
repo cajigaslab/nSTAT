@@ -4,6 +4,14 @@ function [dataDir,mEPSCDir,explicitStimulusDir,psthDir,placeCellDataDir] = getPa
 %       getPaperDataDirs()
 %   returns absolute paths to the nSTAT data folders used by paper
 %   examples, independent of the current working directory.
+%
+%   If the environment variable NSTAT_DATA_DIR is set, the data come from
+%   the folder it names (see nSTAT_ExampleDataInfo). Otherwise the folders of
+%   the toolbox and of the active editor file and the current folder are
+%   searched, each with its parents, for the first complete `data` folder.
+%
+%   The data can be outside the toolbox. Do not derive the folder of the
+%   code from dataDir; use fileparts(which('nSTAT_Install')).
 
 candidateRoots = {};
 
@@ -33,35 +41,35 @@ end
 
 candidateRoots = appendCandidateRoot(candidateRoots, pwd);
 
-nSTATDir = '';
+info = nSTAT_ExampleDataInfo(fileparts(thisFile));
 for iRoot = 1:numel(candidateRoots)
-    candidateDataDir = fullfile(candidateRoots{iRoot}, 'data');
-    if exist(candidateDataDir, 'dir') == 7
-        nSTATDir = candidateRoots{iRoot};
+    candidate = nSTAT_ExampleDataInfo(candidateRoots{iRoot});
+    if candidate.isInstalled
+        info = candidate;
         break;
     end
 end
 
-if isempty(nSTATDir)
-    error('getPaperDataDirs:MissingInstallPath', ...
-        ['Could not resolve the nSTAT root path. Checked roots derived from ', ...
-         'mfilename, which(''nSTATPaperExamples''), which(''nSTAT_Install''), ', ...
-         'the active editor file, and pwd.']);
+if ~info.isInstalled && info.isCustomDataDir
+    error('getPaperDataDirs:MissingDataDir', ...
+        ['The folder in NSTAT_DATA_DIR does not hold the complete nSTAT ', ...
+         'example data: %s. Set the variable to the folder of a complete ', ...
+         'copy, or clear it with setenv(''NSTAT_DATA_DIR'','''').'], ...
+        info.dataDir);
+elseif ~info.isInstalled
+    error('getPaperDataDirs:MissingDataDir', ...
+        ['Could not find the installed nSTAT example data package at %s. ', ...
+         'Run nSTAT_Install(''DownloadExampleData'',true) to download and install it, ', ...
+         'or set the environment variable NSTAT_DATA_DIR to the folder of a ', ...
+         'copy that you already have.'], ...
+        info.dataDir);
 end
 
-dataDir = fullfile(nSTATDir,'data');
+dataDir = info.dataDir;
 mEPSCDir = fullfile(dataDir,'mEPSCs');
 explicitStimulusDir = fullfile(dataDir,'Explicit Stimulus');
 psthDir = fullfile(dataDir,'PSTH');
 placeCellDataDir = fullfile(dataDir,'Place Cells');
-
-info = nSTAT_ExampleDataInfo(nSTATDir);
-if exist(dataDir,'dir') ~= 7 || ~info.isInstalled
-    error('getPaperDataDirs:MissingDataDir', ...
-        ['Could not find the installed nSTAT example data package at %s. ', ...
-         'Run nSTAT_Install(''DownloadExampleData'',true) to download and install it.'], ...
-        dataDir);
-end
 end
 
 function roots = appendCandidateRoot(roots, startDir)

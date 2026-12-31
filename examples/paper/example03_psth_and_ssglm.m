@@ -35,7 +35,7 @@ set(groot, 'defaultFigureVisible', opts.Visible);
 restoreVisibility = onCleanup(@() set(groot, 'defaultFigureVisible', originalFigureVisibility)); %#ok<NASGU>
 
 [dataDir, ~, ~, psthDir, ~] = getPaperDataDirs();
-repoRoot = fileparts(dataDir);
+repoRoot = fileparts(which('nSTAT_Install'));
 originalDir = pwd;
 if exist(repoRoot, 'dir') == 7 && ~strcmp(originalDir, repoRoot)
     cd(repoRoot);

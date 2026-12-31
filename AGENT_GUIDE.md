@@ -90,7 +90,8 @@ example dataset from figshare DOI `10.6084/m9.figshare.4834640.v3` into
 that from scripts, tests, and gates so they don't rewrite MATLAB's
 `pathdef.m` (#140).
 
-Paper-example data is NOT in Git — must be downloaded once.
+Paper-example data is NOT in Git — must be downloaded once, or set the
+environment variable `NSTAT_DATA_DIR` to the folder of an existing copy.
 
 ---
 
@@ -227,7 +228,9 @@ example01_mepsc_poisson('ExportFigures', true,...
 
 All accept `'ExportFigures'`, `'ExportDir'`, `'Resolution'`, `'WidthPx'`,
 `'HeightPx'`, `'Visible'`, `'Seed'` (default 0). They `cd` to the repo root and
-restore on cleanup. Data paths come from `getPaperDataDirs`.
+restore on cleanup. Data paths come from `getPaperDataDirs`, which uses
+`NSTAT_DATA_DIR` when it is set. The data can be outside the repo, so never
+take the repo root from `dataDir`.
 
 ---
 

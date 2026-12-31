@@ -17,6 +17,9 @@ function report = check_readme_figures(varargin)
 %   TINY        : mean(|Delta|) < TinyThreshold (in [0,255] space).
 %                 Captures anti-aliasing / font-rasterizer rounding.
 %   SUBSTANTIVE : mean(|Delta|) >= TinyThreshold. Figure actually moved.
+%   SHAPE_DIFFER: more than two pixels higher or wider. Images that differ
+%                 by one or two pixels are cut to the same size first and
+%                 counted in .numResized (see nstat.docs.compareFigurePair).
 %
 %   Errors with identifier nstat:readmeFigures:drift on SUBSTANTIVE drift
 %   when FailOnDrift=true (default).
@@ -48,11 +51,13 @@ function report = check_readme_figures(varargin)
 %     .numTiny,
 %     .numSubstantive,
 %     .numShapeDiffer,
+%     .numResized,           TINY although one or two pixels larger/smaller
 %     .numMissingInSandbox,
 %     .numMissingInTree
 %     .sandboxDir            Where the regen lives (caller may inspect).
-%     .passed                true iff zero SUBSTANTIVE / SHAPE_DIFFER /
-%                            MISSING_IN_SANDBOX entries.
+%     .badRows               SUBSTANTIVE, SHAPE_DIFFER, MISSING_IN_SANDBOX
+%                            and READ_ERROR rows.
+%     .passed                true iff there are no bad rows.
 %
 % See also: build_paper_examples
 %
@@ -111,7 +116,7 @@ for iExample = 1:numel(examples)
         treeName = treePngs(iFile).name;
         treeAbs = fullfile(treeDir, treeName);
         sandboxAbs = fullfile(sandboxExDir, treeName);
-        [verdict, meanAbsDelta, note] = classifyPair(treeAbs, sandboxAbs, opts.TinyThreshold);
+        [verdict, meanAbsDelta, note] = nstat.docs.compareFigurePair(treeAbs, sandboxAbs, opts.TinyThreshold);
         key = [example '/' treeName];
         if strcmp(verdict, 'SUBSTANTIVE') && isKey(nondetSet, key)
             verdict = 'NONDETERMINISTIC';
@@ -142,12 +147,14 @@ report.numTiny               = sum(strcmp({rows.verdict}, 'TINY'));
 report.numSubstantive        = sum(strcmp({rows.verdict}, 'SUBSTANTIVE'));
 report.numNondeterministic   = sum(strcmp({rows.verdict}, 'NONDETERMINISTIC'));
 report.numShapeDiffer        = sum(strcmp({rows.verdict}, 'SHAPE_DIFFER'));
+report.numResized            = sum(strcmp({rows.verdict}, 'TINY') & ~cellfun(@isempty, {rows.note}));
 report.numMissingInSandbox   = sum(strcmp({rows.verdict}, 'MISSING_IN_SANDBOX'));
 report.numMissingInTree      = sum(strcmp({rows.verdict}, 'MISSING_IN_TREE'));
 report.numNewInSandbox       = sum(strcmp({rows.verdict}, 'NEW_IN_SANDBOX'));
 report.sandboxDir            = sandboxDir;
-report.passed = (report.numSubstantive == 0) && (report.numShapeDiffer == 0) && ...
-                (report.numMissingInSandbox == 0);
+badVerdicts = {'SUBSTANTIVE', 'SHAPE_DIFFER', 'MISSING_IN_SANDBOX', 'READ_ERROR'};
+report.badRows = rows(ismember({rows.verdict}, badVerdicts));
+report.passed = isempty(report.badRows);
 
 printReport(report);
 
@@ -159,8 +166,7 @@ end
 
 if opts.FailOnDrift && ~report.passed
     error('nstat:readmeFigures:drift', ...
-        'check_readme_figures: %d SUBSTANTIVE, %d SHAPE_DIFFER, %d MISSING_IN_SANDBOX (see report).', ...
-        report.numSubstantive, report.numShapeDiffer, report.numMissingInSandbox);
+        'check_readme_figures: %d figures differ or are missing (see report).', numel(report.badRows));
 end
 end
 
@@ -208,46 +214,11 @@ else
 end
 end
 
-function [verdict, meanAbsDelta, note] = classifyPair(treeAbs, sandboxAbs, tinyThreshold)
-note = '';
-meanAbsDelta = NaN;
-if exist(sandboxAbs, 'file') ~= 2
-    verdict = 'MISSING_IN_SANDBOX';
-    note = sprintf('sandbox file not produced: %s', sandboxAbs);
-    return;
-end
-if exist(treeAbs, 'file') ~= 2
-    verdict = 'MISSING_IN_TREE';
-    note = sprintf('tree file does not exist: %s', treeAbs);
-    return;
-end
-try
-    a = imread(treeAbs);
-    b = imread(sandboxAbs);
-catch ME
-    verdict = 'READ_ERROR';
-    note = ME.message;
-    return;
-end
-if ~isequal(size(a), size(b))
-    verdict = 'SHAPE_DIFFER';
-    note = sprintf('tree=%s sandbox=%s', mat2str(size(a)), mat2str(size(b)));
-    return;
-end
-meanAbsDelta = mean(abs(double(a(:)) - double(b(:))));
-if meanAbsDelta == 0
-    verdict = 'IDENTICAL';
-elseif meanAbsDelta < tinyThreshold
-    verdict = 'TINY';
-else
-    verdict = 'SUBSTANTIVE';
-end
-end
-
 function printReport(report)
 fprintf('\n=== check_readme_figures report ===\n');
 fprintf('  IDENTICAL         : %d\n', report.numIdentical);
-fprintf('  TINY              : %d\n', report.numTiny);
+fprintf('  TINY              : %d  (%d of them one or two pixels larger or smaller)\n', ...
+    report.numTiny, report.numResized);
 fprintf('  NONDETERMINISTIC  : %d  (allowlisted, informational only)\n', report.numNondeterministic);
 fprintf('  SUBSTANTIVE       : %d\n', report.numSubstantive);
 fprintf('  SHAPE_DIFFER      : %d\n', report.numShapeDiffer);
@@ -256,15 +227,12 @@ fprintf('  MISSING_IN_TREE   : %d\n', report.numMissingInTree);
 fprintf('  NEW_IN_SANDBOX    : %d\n', report.numNewInSandbox);
 fprintf('  PASSED            : %s\n', mat2str(report.passed));
 if ~report.passed
-    badVerdicts = {'SUBSTANTIVE', 'SHAPE_DIFFER', 'MISSING_IN_SANDBOX'};
     fprintf('\nBad rows:\n');
-    for k = 1:numel(report.rows)
-        if any(strcmp(report.rows(k).verdict, badVerdicts))
-            fprintf('  [%s] %s/%s  meanAbsDelta=%.4f  %s\n', ...
-                report.rows(k).verdict, report.rows(k).example, ...
-                report.rows(k).filename, report.rows(k).meanAbsDelta, ...
-                report.rows(k).note);
-        end
+    for k = 1:numel(report.badRows)
+        fprintf('  [%s] %s/%s  meanAbsDelta=%.4f  %s\n', ...
+            report.badRows(k).verdict, report.badRows(k).example, ...
+            report.badRows(k).filename, report.badRows(k).meanAbsDelta, ...
+            report.badRows(k).note);
     end
 end
 end

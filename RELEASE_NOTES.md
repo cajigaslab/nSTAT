@@ -42,6 +42,19 @@ or `PPSS_EMFB`). Run those fits again.**
 - `nSTATPaperExamples` compares the PSTH model and the saved state-space fit
   by their log-likelihoods. The AIC and BIC in that saved fit are wrong.
 
+### Release checks
+
+- **A failed figure comparison counts as failed.** `tools/predeploy.sh`
+  reported 7 of 7 steps passed even when `tools/check_readme_figures.sh` had
+  found a difference. That script starts MATLAB without a display since
+  v1.7.0, and R2026a on macOS then returns exit code 0 once a figure has been
+  saved, even after an error. The script now reads the result in the report.
+- **A figure that is one or two pixels larger or smaller is compared.** Three
+  figures of the gallery change by one pixel in size on the same Mac, with the
+  same code and the same MATLAB release, also without a display. The check
+  rejected them because of their size. It now cuts both images to the same
+  size first; the limit for the content is unchanged.
+
 ## v1.7.1 — 31-Dec-2026
 
 Example data from a shared folder, and two installation fixes. No results

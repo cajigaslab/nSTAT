@@ -164,7 +164,9 @@ actually runs every paper example) and is the canonical drift detector.
 
 Interpreting the report:
 
-- `IDENTICAL` / `TINY` — proceed, no action needed.
+- `IDENTICAL` / `TINY` — proceed, no action needed. A figure that is one or
+  two pixels larger or smaller also counts as `TINY` when its content is the
+  same: MATLAB draws some figures in two sizes on the same machine.
 - `NONDETERMINISTIC` — informational, allowlisted (Example 03 SSGLM EM
   iterations produce non-deterministic BLAS reduction order; the
   allowlist set lives in `tools/check_readme_figures.m`). Treat as no
@@ -176,6 +178,8 @@ Interpreting the report:
     message.
   - **Unexplained**: fix the regression before proceeding. Do NOT
     blindly accept regenerated figures.
+- `SHAPE_DIFFER` — more than two pixels larger or smaller. Triage as
+  `SUBSTANTIVE`.
 
 To regenerate the gallery, start MATLAB without a display, as the check does:
 

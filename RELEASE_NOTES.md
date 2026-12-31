@@ -1,9 +1,12 @@
 # nSTAT Release Notes
 
-## Unreleased
+## v1.8.0 — 31-Dec-2026
 
-**Results change if you used the state-space GLM (`nstColl.ssglm`, `PPSS_EM`
-or `PPSS_EMFB`). Run those fits again.**
+Corrected state-space GLM (results change), and a release check that fails
+when a figure differs.
+
+**If you used `nstColl.ssglm`, `PPSS_EM` or `PPSS_EMFB`, run those fits
+again.**
 
 ### State-space GLM
 
@@ -35,7 +38,9 @@ or `PPSS_EMFB`). Run those fits again.**
   they came from the last pass before.
 - **EM finds the history coefficients of binomial fits.** A wrong second
   derivative in `PPSS_MStep` made its steps far too small, so the coefficients
-  stayed at their start value. Poisson fits had the right one.
+  stayed at their start value. Poisson fits had the right one. In fits of both
+  types, all coefficients also stayed where they started when one of the start
+  values was exactly zero.
 - **The standard errors are right.** `estimateInfoMat` had wrong powers of the
   variance between trials, and the same wrong second derivative for binomial
   fits. In simulated data the standard errors of `Q` were 3 to 30 times too
@@ -66,6 +71,13 @@ or `PPSS_EMFB`). Run those fits again.**
   same code and the same MATLAB release, also without a display. The check
   rejected them because of their size. It now cuts both images to the same
   size first; the limit for the content is unchanged.
+
+### Website
+
+- **The website builds again.** The build failed for v1.7.1, because version
+  3.0.0 of `linkify-it-py`, published the day before, does not work with
+  `markdown-it-py`. The state-space example on the start page now simulates its
+  own trials, so it runs as it is.
 
 ## v1.7.1 — 31-Dec-2026
 

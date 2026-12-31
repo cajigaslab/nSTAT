@@ -1,6 +1,9 @@
 # nSTAT Release Notes
 
-## Unreleased
+## v1.7.1 — 31-Dec-2026
+
+Example data from a shared folder, and two installation fixes. No results
+change.
 
 ### Example data in a shared folder
 

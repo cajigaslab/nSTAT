@@ -46,7 +46,9 @@ info.requiredFiles = { ...
     fullfile(info.dataDir, 'Place Cells', 'PlaceCellDataAnimal1.mat')
     fullfile(info.dataDir, 'PlaceCellAnimal1Results.mat')
     fullfile(info.dataDir, 'SSGLMExampleData.mat')};
-info.isInstalled = all(cellfun(@(pathStr) exist(pathStr, 'file') == 2, info.requiredFiles));
+% Not exist(name, 'file'): it also searches the MATLAB path. For the name
+% /data/PSTH/Results.mat it finds data/PSTH/Results.mat of any toolbox there.
+info.isInstalled = all(isfile(info.requiredFiles));
 end
 
 function [dataDir, isCustom] = resolveDataDir(rootDir)

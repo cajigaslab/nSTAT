@@ -92,6 +92,21 @@ classdef testExampleDataLocation < matlab.unittest.TestCase
             tc.verifyTrue(isfile(fullfile(dataDir, 'mEPSCs', 'epsc2.txt')));
         end
 
+        function testCopyOnThePathIsNotTakenForAnotherFolder(tc)
+            % The search ends at the root of the file system. There,
+            % exist('/data/PSTH/Results.mat', 'file') is 2 if a folder on
+            % the MATLAB path has data/PSTH/Results.mat.
+            otherCopy = fullfile(tc.WorkDir, 'other');
+            writeStandInData(fullfile(otherCopy, 'data'));
+            addpath(otherCopy);
+            root = tc.WorkDir;
+            while ~strcmp(fileparts(root), root)
+                root = fileparts(root);
+            end
+            info = nSTAT_ExampleDataInfo(root);
+            tc.verifyEqual(info.isInstalled, all(isfile(info.requiredFiles)));
+        end
+
         function testMissingDataNamesTheToolboxFolderAndBothRemedies(tc)
             tc.assumeEmpty(activeEditorFile(), ...
                 'A file that is open in the editor can lead to a complete copy.');

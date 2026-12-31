@@ -21,6 +21,9 @@ classdef testSSGLMConvergence < matlab.unittest.TestCase
     %     second derivatives for binomial fits. The standard errors were 3 to
     %     30 times too small, and EM left the history coefficients of a
     %     binomial fit at their start value.
+    %   - PPSS_EM kept the state before trial 1 at its start value, the mean
+    %     of all trials, which pulled the first trials towards that mean. The
+    %     paper estimates it (theta_0).
     %
     % nSTAT-python has tests of the same kind in
     % tests/test_ssglm_em_convergence.py.
@@ -36,6 +39,7 @@ classdef testSSGLMConvergence < matlab.unittest.TestCase
     properties (TestParameter)
         walkSD = {0.03, 0.1, 0.15}
         seed = {1, 2, 3, 4}
+        seed3 = {1, 2, 3}
         fitType = {'poisson', 'binomial'}
         withHistory = {false, true}
     end
@@ -58,19 +62,21 @@ classdef testSSGLMConvergence < matlab.unittest.TestCase
         end
 
         function testEMLeavesAStartValueThatIsTooSmall(tc, seed)
-            % The state SD is 0.3 per trial and EM starts at 0.1.
+            % The state SD is 0.3 per trial and EM starts at 0.1. A pulse can
+            % still end near zero: with a free start state, its likelihood can
+            % be highest there.
             dN = tc.simulate(0.3, seed);
-            [xK, WK, Wku, Qhat, ~, logll, QhatAll, ~, nIter] = tc.em(dN, 0.01);
+            [xK, WK, Wku, Qhat, ~, logll, QhatAll, ~, nIter, ~, x0] = tc.em(dN, 0.01);
             tc.verifyGreaterThan(nIter, 10);
-            tc.verifyGreaterThan(sqrt(mean(Qhat)), 0.18);
-            tc.verifyLessThan(sqrt(mean(Qhat)), 0.5);
-            gain = tc.exactLogLikelihood(dN, sqrt(Qhat)) - ...
+            tc.verifyGreaterThan(sqrt(max(Qhat)), 0.18);
+            tc.verifyLessThan(sqrt(max(Qhat)), 0.5);
+            gain = tc.exactLogLikelihood(dN, sqrt(Qhat), x0) - ...
                 tc.exactLogLikelihood(dN, 0.1*ones(tc.R,1));
             tc.verifyGreaterThan(gain, 5);
 
-            % States, variances and likelihood belong to the same step.
+            % States, variances, start state and likelihood belong to the same step.
             tc.verifySize(QhatAll, [tc.R, nIter+1]);
-            [x, W, cross, expectedLL] = tc.eStep(dN, Qhat);
+            [x, W, cross, expectedLL] = tc.eStep(dN, Qhat, 'poisson', x0);
             tc.verifyEqual(xK, x, 'AbsTol', 1e-10);
             tc.verifyEqual(WK, W, 'AbsTol', 1e-10);
             tc.verifyEqual(Wku, cross, 'AbsTol', 1e-10);
@@ -79,22 +85,71 @@ classdef testSSGLMConvergence < matlab.unittest.TestCase
                 'AbsTol', 1e-8);
         end
 
+        function testEMEstimatesTheStateBeforeTrial1(tc, seed3)
+            % The start value is 1.2 too high, like the mean over all trials
+            % of a neuron that learns.
+            dN = tc.simulate(0.2, seed3);
+            [~, ~, ~, Qhat, ~, ~, ~, ~, ~, ~, x0] = tc.em(dN, 0.01, tc.Start+1.2);
+            for r = 1:tc.R
+                h = 0.3*((1:tc.R)' == r);
+                left = tc.exactLogLikelihood(dN, sqrt(Qhat), x0-h);
+                middle = tc.exactLogLikelihood(dN, sqrt(Qhat), x0);
+                right = tc.exactLogLikelihood(dN, sqrt(Qhat), x0+h);
+                curvature = (2*middle-left-right)/0.3^2;
+                tc.verifyGreaterThan(curvature, 0);
+                % Distance to the maximum of the exact likelihood, in standard errors.
+                tc.verifyLessThan(abs(right-left)/0.6/sqrt(curvature), 0.3);
+            end
+        end
+
+        function testEMReachesTheExactMaximum(tc, seed3)
+            % No other variance and start state on a grid explain the spikes
+            % of a pulse much better.
+            dN = tc.simulate(0.3, seed3);
+            [~, ~, ~, Qhat, ~, ~, ~, ~, ~, ~, x0] = tc.em(dN, 0.01);
+            [~, reached] = tc.exactLogLikelihood(dN, sqrt(Qhat), x0, 401);
+            best = -inf(tc.R,1);
+            for sd = [0.03 0.1 0.2 0.3 0.4]
+                for shift = [-1.5 -1 -0.5 -0.2 0.1 0.4 0.8]
+                    [~, other] = tc.exactLogLikelihood(dN, sd*ones(tc.R,1), tc.Start+shift, 401);
+                    best = max(best, other);
+                end
+            end
+            tc.verifyGreaterThan(reached, best-0.5);
+        end
+
         function testStandardErrorOfTheStateVariance(tc, seed)
-            % Against the curvature of the exact log-likelihood.
+            % Against the curvature of the exact log-likelihood. A pulse whose
+            % likelihood is highest at zero variance has no standard error.
             dN = tc.simulate(0.3, seed);
-            [xK, WK, Wku, Qhat] = tc.em(dN, 0.01);
-            [~, ~, ~, ~, sumXkTerms] = tc.eStep(dN, Qhat);
+            [xK, WK, Wku, Qhat, ~, ~, ~, ~, ~, ~, x0] = tc.em(dN, 0.01);
+            [~, ~, ~, ~, sumXkTerms] = tc.eStep(dN, Qhat, 'poisson', x0);
             info = DecodingAlgorithms.estimateInfoMat('poisson', dN, ...
-                repmat({0}, 1, tc.K), eye(tc.R), tc.Start, xK, WK, Wku, Qhat, ...
+                repmat({0}, 1, tc.K), eye(tc.R), x0, xK, WK, Wku, Qhat, ...
                 0, [], sumXkTerms, tc.Delta);
             exact = zeros(tc.R,1);
             for r = 1:tc.R
                 h = 0.1*Qhat(r)*((1:tc.R)' == r);
-                exact(r) = (2*tc.exactLogLikelihood(dN, sqrt(Qhat)) ...
-                    - tc.exactLogLikelihood(dN, sqrt(Qhat+h)) ...
-                    - tc.exactLogLikelihood(dN, sqrt(Qhat-h)))/h(r)^2;
+                exact(r) = (2*tc.exactLogLikelihood(dN, sqrt(Qhat), x0) ...
+                    - tc.exactLogLikelihood(dN, sqrt(Qhat+h), x0) ...
+                    - tc.exactLogLikelihood(dN, sqrt(Qhat-h), x0))/h(r)^2;
             end
-            tc.verifyEqual(sqrt(diag(inv(info))), 1./sqrt(exact), 'RelTol', 0.3);
+            variance = diag(inv(info));
+            inside = exact > 0;
+            tc.verifyEqual(variance > 0, inside);
+            tc.verifyGreaterThanOrEqual(nnz(inside), 3);
+            tc.verifyEqual(sqrt(variance(inside)), 1./sqrt(exact(inside)), 'RelTol', 0.3);
+        end
+
+        function testNoStandardErrorWithoutPositiveInformation(tc)
+            numTrials = 5;
+            dN = min(tc.simulate(0.1, 1), 1);
+            fit = DecodingAlgorithms.prepareEMResults('poisson', 1, dN(1:numTrials,:), ...
+                repmat({0}, 1, numTrials), repmat(tc.Start, 1, numTrials), ...
+                repmat(0.01*eye(tc.R), 1, 1, numTrials), 0.01*ones(tc.R,1), 0, [], ...
+                tc.Delta, diag([100 -5 25 4]));
+            tc.verifyEqual(fit.stats{1}.se(end-tc.R+1:end), [0.1; NaN; 0.2; 0.5], ...
+                'AbsTol', 1e-12);
         end
 
         function testHistoryCoefficientsReachTheirMaximum(tc, fitType)
@@ -104,7 +159,7 @@ classdef testSSGLMConvergence < matlab.unittest.TestCase
             r = 5; delta = 0.001; h = 0.1;
             x0 = log(mean(dN(:)))*ones(r,1);
             Hk = tc.history(dN, windows, delta);
-            [xK, WK, Wku, Qhat, gammahat] = nstat.decoding.SSGLM.PPSS_EM(eye(r), ...
+            [xK, WK, Wku, Qhat, gammahat, ~, ~, ~, ~, ~, x0] = nstat.decoding.SSGLM.PPSS_EM(eye(r), ...
                 0.01*ones(r,1), x0, dN, fitType, delta, [-3 -3 -3], windows, r, Hk);
             [~, ~, ~, ~, sumXkTerms] = nstat.decoding.SSGLM.PPSS_EStep(eye(r), ...
                 Qhat, x0, dN, Hk, fitType, delta, gammahat, r);
@@ -122,6 +177,30 @@ classdef testSSGLMConvergence < matlab.unittest.TestCase
                 % The E-step is approximate, so the slope is not exactly zero.
                 tc.verifyLessThan(abs(ll(3)-ll(1))/(2*h)/sqrt(info(r+j,r+j)), 0.5);
             end
+        end
+
+        function testHistoryWindowWithoutSpikes(tc, fitType)
+            % A refractory period of one bin: the coefficient of the first
+            % window has no finite maximum. It took 300 Newton steps to reach
+            % the limit of -10.
+            [dN, windows] = tc.trialsWithHistory(true, 2);
+            for n = 2:size(dN,2)
+                dN(dN(:,n-1) > 0, n) = 0; % no spike right after a spike
+            end
+            r = 5; delta = 0.001; numTrials = size(dN,1);
+            Hk = tc.history(dN, windows, delta);
+            [~, gamma] = nstat.decoding.SSGLM.PPSS_MStep(dN, Hk, fitType, ...
+                log(mean(dN(:)))*ones(r,numTrials), zeros(r,r,numTrials), ...
+                [-1 -1 -1], delta, eye(r), windows);
+            tc.verifyEqual(gamma(1), -10);
+            tc.verifyLessThan(abs(gamma(2:3)), 5);
+            % The coefficients of the other windows are at their maximum.
+            grad = 0;
+            for k = 1:numTrials
+                eta = log(mean(dN(:))) + Hk{k}*gamma';
+                grad = grad + nstat.decoding.SSGLM.historyTerms(fitType, dN(k,:)', Hk{k}, eta, 0);
+            end
+            tc.verifyLessThan(abs(grad(2:3)), 0.1);
         end
 
         function testEStepCountsTheSpikesOfEveryTrial(tc, fitType)
@@ -221,31 +300,43 @@ classdef testSSGLMConvergence < matlab.unittest.TestCase
             dN = poissrnd(exp(tc.pulses()*theta))';
         end
 
-        function varargout = eStep(tc, dN, Q, fitType)
+        function varargout = eStep(tc, dN, Q, fitType, x0)
             if nargin < 4
                 fitType = 'poisson';
             end
+            if nargin < 5
+                x0 = tc.Start;
+            end
             [varargout{1:nargout}] = nstat.decoding.SSGLM.PPSS_EStep(eye(tc.R), ...
-                Q, tc.Start, dN, repmat({0}, 1, tc.K), fitType, tc.Delta, 0, tc.R);
+                Q, x0, dN, repmat({0}, 1, tc.K), fitType, tc.Delta, 0, tc.R);
         end
 
-        function varargout = em(tc, dN, q0)
+        function varargout = em(tc, dN, q0, x0)
+            if nargin < 4
+                x0 = tc.Start;
+            end
             [varargout{1:nargout}] = nstat.decoding.SSGLM.PPSS_EM(eye(tc.R), ...
-                q0*ones(tc.R,1), tc.Start, dN, 'poisson', tc.Delta, 0, [], tc.R, ...
+                q0*ones(tc.R,1), x0, dN, 'poisson', tc.Delta, 0, [], tc.R, ...
                 repmat({0}, 1, tc.K));
         end
 
-        function total = exactLogLikelihood(tc, dN, sd)
+        function [total, ofPulse] = exactLogLikelihood(tc, dN, sd, x0, points)
             %EXACTLOGLIKELIHOOD by quadrature, without the factorials of the counts.
+            if nargin < 4
+                x0 = tc.Start;
+            end
+            if nargin < 5
+                points = 1001;
+            end
             counts = dN*tc.pulses();
-            total = 0;
+            ofPulse = zeros(tc.R,1);
             for r = 1:tc.R
                 walk = max(sd(r), 0.02);
                 span = max(8*walk*sqrt(tc.K), 4);
-                x = linspace(tc.Start(r)-span, tc.Start(r)+span, 1001)';
+                x = linspace(x0(r)-span, x0(r)+span, points)';
                 dx = x(2) - x(1);
                 step = normpdf(x - x', 0, walk)*dx;
-                p = normpdf(x, tc.Start(r), walk);
+                p = normpdf(x, x0(r), walk);
                 for k = 1:tc.K
                     s = counts(k,r);
                     peak = s*log(max(s,1)/tc.Width) - s; % keeps the numbers in range
@@ -254,10 +345,11 @@ classdef testSSGLMConvergence < matlab.unittest.TestCase
                     end
                     p = p.*exp(s*x - tc.Width*exp(x) - peak);
                     mass = sum(p)*dx;
-                    total = total + log(mass) + peak;
+                    ofPulse(r) = ofPulse(r) + log(mass) + peak;
                     p = p/mass;
                 end
             end
+            total = sum(ofPulse);
         end
 
         function [dN, windows, gamma0] = trialsWithHistory(~, withHistory, drop)

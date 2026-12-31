@@ -19,6 +19,12 @@ or `PPSS_EMFB`). Run those fits again.**
   small. The loop now ends when the parameters settle, or after 100 steps,
   and returns the step with the highest log-likelihood of the observed spikes
   (Eqs. A6-A7). That log-likelihood is the output `logll`.
+- **EM estimates the state before trial 1**, as in Czanner et al. (2008). It
+  stayed at its start value, the mean of all trials, and this pulled the first
+  trials towards that mean. In a simulated neuron whose rate rose from 10 to
+  40 spikes/s over 50 trials, trial 1 came out at 23 spikes/s that way, and the
+  rate seemed to fall over the first ten trials. Trial 1 now comes out at 14
+  spikes/s, and the rate rises. `PPSS_EM` returns this state as its last output.
 - **AIC and BIC count the spikes of every trial.** They counted the last
   trial only, so they were far too low and favored the state-space GLM over
   every other model. `dev`, `AIC`, `BIC` and `logLL` of the `FitResult` are now
@@ -34,7 +40,12 @@ or `PPSS_EMFB`). Run those fits again.**
   variance between trials, and the same wrong second derivative for binomial
   fits. In simulated data the standard errors of `Q` were 3 to 30 times too
   small, and those of binomial history coefficients about 20 times. They now
-  agree with the curvature of the log-likelihood.
+  agree with the curvature of the log-likelihood. A variance whose likelihood is
+  highest at zero has no such standard error: it is NaN now. Before, the root of
+  the absolute value of a negative number was reported.
+- Fits with a history window that never holds a spike, such as a refractory
+  period, are faster. `PPSS_MStep` took 300 steps to reach the limit for the
+  coefficient of that window. The estimates are the same.
 - The log-likelihood of `PPSS_EStep` no longer becomes infinite when there are
   many basis functions with small variances.
 - `PPSS_EM` returns the whole parameter history (`QhatAll`, `gammahatAll`); it

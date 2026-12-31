@@ -249,7 +249,11 @@ classdef DecodingAlgorithms
  function fitResults=prepareEMResults(fitType,neuronNumber,dN,HkAll,xK,WK,Q,gamma,windowTimes,delta,informationMatrix)
 
  [numBasis, K] =size(xK);
- SE = sqrt(abs(diag(inv(informationMatrix))));
+ % NaN where the information is not positive: a variance whose likelihood is
+ % highest at zero has no such standard error.
+ variance = diag(inv(informationMatrix));
+ variance(~(variance>0 & isfinite(variance))) = NaN;
+ SE = sqrt(variance);
  xKbeta = reshape(xK,[numel(xK) 1]);
  seXK=[];
  for k=1:K

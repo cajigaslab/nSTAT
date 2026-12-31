@@ -5,7 +5,8 @@ classdef SSGLM
  % (Czanner et al. 2008). The PP-GLM coefficients evolve as a Gaussian
  % random walk across trials; the E-step is a forward-backward pass
  % over the spike-train likelihood and the M-step updates the
- % process-noise covariance and the history coefficient vector.
+ % process-noise covariance, the history coefficient vector and the
+ % state before trial 1.
  %
  % Extracted from DecodingAlgorithms.m (Phase 3 Task 3.2 Step F of the
  % 2026-05-19 nSTAT review action plan). DecodingAlgorithms.PPSS_* are
@@ -88,15 +89,14 @@ classdef SSGLM
 
  while(stoppingCriteria~=1 && cnt<maxIter)
  display('EMFB: Forward EM');
- [xK,WK, Wku,Qhat(:,cnt+1),gammahat(cnt+1,:),logll(cnt),~,~,nIter1,negLL]=nstat.decoding.SSGLM.PPSS_EM(A,Qhat(:,cnt),xK0,dN,fitType,delta,gammahat(cnt,:),windowTimes, numBasis,HkAll); 
- x0Pass = xK0; % start state of the pass that is kept
+ [xK,WK, Wku,Qhat(:,cnt+1),gammahat(cnt+1,:),logll(cnt),~,~,nIter1,negLL,x0Pass]=nstat.decoding.SSGLM.PPSS_EM(A,Qhat(:,cnt),xK0,dN,fitType,delta,gammahat(cnt,:),windowTimes, numBasis,HkAll); 
  if(~negLL)
  display('EMFB: Backward EM');
  [xKR,~, ~,QhatR(:,cnt+1),gammahatR(cnt+1,:),logllR(cnt),~,~,nIter2,negLL]=nstat.decoding.SSGLM.PPSS_EM(A,Qhat(:,cnt+1),xK(:,end),flipud(dN),fitType,delta,gammahat(cnt+1,:),windowTimes, numBasis,HkAllR);
  if(~negLL)
  display('EMFB: Forward EM');
 
- [xK2,WK2, Wku2,Qhat2,gammahat2,logll2,~,~,nIter3,negLL2]=nstat.decoding.SSGLM.PPSS_EM(A,QhatR(:,cnt+1),xKR(:,end),dN,fitType,delta,gammahatR(cnt+1,:),windowTimes, numBasis,HkAll);
+ [xK2,WK2, Wku2,Qhat2,gammahat2,logll2,~,~,nIter3,negLL2,x02]=nstat.decoding.SSGLM.PPSS_EM(A,QhatR(:,cnt+1),xKR(:,end),dN,fitType,delta,gammahatR(cnt+1,:),windowTimes, numBasis,HkAll);
  if(~negLL2)
  xK=xK2;
  WK=WK2;
@@ -104,7 +104,7 @@ classdef SSGLM
  Qhat(:,cnt+1) = Qhat2;
  gammahat(cnt+1,:) = gammahat2;
  logll(cnt) = logll2;
- x0Pass = xKR(:,end);
+ x0Pass = x02;
  end
  end
  end
@@ -166,13 +166,20 @@ classdef SSGLM
  function fitResults = fitResult(fitType,neuronName,dN,HkAll,A,x0,xK,WK,Wku,Q,gamma,windowTimes,delta)
  %FITRESULT summary of a fit, for PPSS_EMFB and nstColl.ssglm.
  %
- % x0 is the start state with which xK, WK and Wku were found.
+ % x0 is the state before trial 1 with which xK, WK and Wku were found.
  numDraws = 100;
  [~,~,~,~,SumXkTerms] = nstat.decoding.SSGLM.PPSS_EStep(A,Q,x0,dN,HkAll,fitType,delta,gamma,size(xK,1));
  infoMat = DecodingAlgorithms.estimateInfoMat(fitType,dN,HkAll,A,x0,xK,WK,Wku,Q,gamma,windowTimes,SumXkTerms,delta,numDraws);
  fitResults = DecodingAlgorithms.prepareEMResults(fitType,neuronName,dN,HkAll,xK,WK,Q,gamma,windowTimes,delta,infoMat);
  end
- function [xKFinal,WKFinal, WkuFinal,Qhat,gammahat,logll,QhatAll,gammahatAll,nIter,negLL]=PPSS_EM(A,Q0,x0,dN,fitType,delta,gamma0,windowTimes, numBasis,Hk)
+ function [xKFinal,WKFinal, WkuFinal,Qhat,gammahat,logll,QhatAll,gammahatAll,nIter,negLL,x0hat]=PPSS_EM(A,Q0,x0,dN,fitType,delta,gamma0,windowTimes, numBasis,Hk)
+ %PPSS_EM estimate the states and their parameters by EM.
+ %
+ % Czanner et al. (2008) estimate the variances of the states (Q), the
+ % history coefficients (gamma) and the state before trial 1 (x0). Q0,
+ % gamma0 and x0 are start values; Qhat, gammahat and x0hat are the
+ % estimates. All outputs belong to the iteration with the highest logll,
+ % the log-likelihood of the spikes.
  if(nargin<9 || isempty(numBasis))
  numBasis = 20;
  end
@@ -208,6 +215,7 @@ classdef SSGLM
  end
  QhatAll = Q0(:);
  gammahatAll = reshape(gamma0,1,[]);
+ x0All = x0(:);
  bestIter = 1; bestLL = -inf; lastLL = -inf;
  nIter = 0;
  stopReason = 'the limit on the number of iterations was reached';
@@ -216,6 +224,7 @@ classdef SSGLM
  nIter = nIter+1;
  Q = QhatAll(:,nIter);
  gamma = gammahatAll(nIter,:);
+ x0 = x0All(:,nIter);
  [xK,WK,Wku,expectedLL,SumXkTerms] = nstat.decoding.SSGLM.PPSS_EStep(A,Q,x0,dN,Hk,fitType,delta,gamma,numBasis);
  currLL = nstat.decoding.SSGLM.observedLogLikelihood(expectedLL,WK,Wku);
  if(nIter==1 || currLL>bestLL)
@@ -223,13 +232,20 @@ classdef SSGLM
  xKFinal = xK; WKFinal = WK; WkuFinal = Wku;
  end
 
+ % M-step for the state before trial 1: the one from which trial 1 needs no
+ % step. The sum of the squared steps, from which Q follows, changes with it.
+ x0New = pinv(A)*xK(:,1);
+ firstOld = xK(:,1)-A*x0;
+ firstNew = xK(:,1)-A*x0New;
+ SumXkTerms = SumXkTerms - firstOld*firstOld' + firstNew*firstNew';
  [Qnew,gammaNew] = nstat.decoding.SSGLM.PPSS_MStep(dN,Hk,fitType,xK,WK,gamma,delta,SumXkTerms,windowTimes);
  QhatAll(:,nIter+1) = Qnew(:);
  gammahatAll(nIter+1,:) = gammaNew;
+ x0All(:,nIter+1) = x0New;
 
  sdOld = sqrt(max(Q,1e-30));
- change = [abs(sqrt(max(Qnew(:),1e-30))-sdOld); abs(gammaNew(:)-gamma(:))];
- relChange = change./[sdOld; max(abs(gamma(:)),1e-30)];
+ change = abs([sqrt(max(Qnew(:),1e-30))-sdOld; gammaNew(:)-gamma(:); x0New-x0]);
+ relChange = change./max(abs([sdOld; gamma(:); x0]),1e-30);
  if(max(change)<tolAbs && max(relChange)<tolRel)
  stopReason = 'change in params was within criteria';
  break;
@@ -243,6 +259,7 @@ classdef SSGLM
 
  Qhat = QhatAll(:,bestIter);
  gammahat = gammahatAll(bestIter,:);
+ x0hat = x0All(:,bestIter);
  logll = bestLL;
  negLL = bestIter<nIter; %the likelihood fell after the returned iteration
 
@@ -478,8 +495,17 @@ classdef SSGLM
 
  gamma_new = gamma;
 
- if(~isempty(windowTimes) && all(gamma_new~=0))
- converged=0;
+ if(~isempty(windowTimes) && any(gamma_new~=0))
+ % A window that never holds a spike (refractory period) has its optimum at
+ % -inf. Its coefficient gets the limit below at once.
+ spikes = 0; bins = 0;
+ for k=1:K
+ spikes = spikes+dN(k,:)*HkAll{k};
+ bins = bins+sum(HkAll{k},1);
+ end
+ free = spikes>0 | bins==0;
+ gamma_new(~free) = -1e1;
+ converged=~any(free);
  iter = 1;
  maxIter=300;
  while(~converged && iter<maxIter)
@@ -494,7 +520,8 @@ classdef SSGLM
  infoQ = infoQ + infok;
  end
 
- step = (pinv(infoQ)*gradQ)';
+ step = zeros(size(gamma_new));
+ step(free) = pinv(infoQ(free,free))*gradQ(free);
  if(any(isnan(step)))
  break;
  end

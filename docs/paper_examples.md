@@ -42,6 +42,10 @@ Outputs:
 nSTAT_Install('DownloadExampleData',true)
 ```
 
+- To use a copy that is stored elsewhere, set the environment variable
+  `NSTAT_DATA_DIR` to its folder. The standalone examples and
+  `nSTATPaperExamples.m` read it. The preserved live script
+  `nSTATPaperExamples.mlx` does not.
 - Dataset DOI: [10.6084/m9.figshare.4834640.v3](https://doi.org/10.6084/m9.figshare.4834640.v3)
 - Paper DOI: [10.1016/j.jneumeth.2012.08.009](https://doi.org/10.1016/j.jneumeth.2012.08.009)
 - No publication PDF images are copied into this repository.

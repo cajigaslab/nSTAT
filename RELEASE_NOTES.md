@@ -1,5 +1,23 @@
 # nSTAT Release Notes
 
+## Unreleased
+
+### Example data in a shared folder
+
+- **New: `NSTAT_DATA_DIR`.** Set this environment variable to a folder with
+  the paper-example dataset, and the examples use that copy. A lab can keep
+  one copy for everyone. `nSTAT_Install` then neither asks for the data nor
+  downloads them. nSTAT-python reads the same variable. The preserved 2012
+  live script `nSTATPaperExamples.mlx` does not; `nSTATPaperExamples.m` does.
+- **An empty `data` folder no longer hides a complete one.**
+  `getPaperDataDirs` stopped at the first `data` folder. In a fresh clone or
+  release that is the toolbox's own, which holds only a README, so the search
+  never got further. It now stops at the first complete copy.
+- **The examples find the toolbox by its code.** They took the parent of the
+  data folder as the toolbox folder and changed to it. With the data inside
+  another copy of nSTAT, MATLAB would have run the classes of that copy.
+- Paper Example 5 no longer needs the dataset. It never read it.
+
 ## v1.7.0 — 27-Dec-2026
 
 Corrected decoding toward a reach target (results change), and hardening of

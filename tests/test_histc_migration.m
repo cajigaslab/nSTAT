@@ -10,7 +10,8 @@ results = struct('passed',0,'failed',0,'errors',{{}});
 
 %% Load GLM test data
 rootDir = fileparts(fileparts(mfilename('fullpath')));
-glmDataPath = fullfile(rootDir, 'data', 'glm_data.mat');
+info = nSTAT_ExampleDataInfo(rootDir);
+glmDataPath = fullfile(info.dataDir, 'glm_data.mat');
 assert(isfile(glmDataPath), 'Cannot find glm_data.mat at %s', glmDataPath);
 
 d = load(glmDataPath);

@@ -51,6 +51,18 @@ Noninteractive install:
 nSTAT_Install('DownloadExampleData',true)
 ```
 
+If the dataset is already on your machine, for example in a folder that your
+lab shares, name that folder in the environment variable `NSTAT_DATA_DIR`.
+The examples then use that copy and the installer downloads nothing:
+
+```matlab
+setenv('NSTAT_DATA_DIR','/path/to/nstat-example-data')
+```
+
+This lasts for the MATLAB session. Put the line in your `startup.m` to keep
+it. [nSTAT-python](https://github.com/cajigaslab/nSTAT-python) reads the same
+variable.
+
 Optional installer flags:
 
 ```matlab

@@ -42,7 +42,7 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install 'sphinx>=8.0' 'sphinx-rtd-theme>=3.0' \
             'myst-parser>=4.0' 'sphinx-design>=0.8' \
-            'linkify-it-py>=2.0'   # required by myst_enable_extensions: linkify
+            'linkify-it-py>=2.0,<3'   # for myst_enable_extensions: linkify; markdown-it-py needs a version below 3
 
       - name: Build the site
         run: sphinx-build -b html -W docs/ docs/_build/html

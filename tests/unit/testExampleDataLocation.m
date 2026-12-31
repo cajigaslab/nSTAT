@@ -131,6 +131,21 @@ classdef testExampleDataLocation < matlab.unittest.TestCase
             tc.verifyEqual(listFiles(fullfile(toolboxDir, 'data')), {'README.md'});
         end
 
+        function testInstallerWorksFromAnotherFolder(tc)
+            % It takes its own folders off the path before it looks for the
+            % data. Only the copy under test may provide the functions.
+            repoRoot = fileparts(which('nSTAT_Install'));
+            toolboxDir = copyToolboxFunctions(tc, 'toolbox');
+            cd(tc.WorkDir);
+            if any(strcmp(strsplit(path(), pathsep), repoRoot))
+                rmpath(repoRoot);
+            end
+            infoFile = fullfile(toolboxDir, 'nSTAT_ExampleDataInfo.m');
+            tc.assertEqual(which('nSTAT_ExampleDataInfo', '-all'), {infoFile});
+            tc.verifyWarning(@() install('never'), 'nSTAT:ExampleDataMissing');
+            tc.verifyEqual(which('nSTAT_ExampleDataInfo'), infoFile);
+        end
+
         function testDataFilesInHelpfilesAreNotLfsPointers(tc)
             % A copy made without Git LFS has a short text file in place of
             % each file that is stored there (see .gitattributes).

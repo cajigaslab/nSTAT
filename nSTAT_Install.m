@@ -56,6 +56,7 @@ helpDir = fullfile(rootDir, 'helpfiles');
 
 display('Configuring nSTAT MATLAB runtime search path');
 removeExistingRootPaths(rootDir);
+addpath(rootDir, '-begin');  % The next step calls nSTAT_ExampleDataInfo.
 maybeInstallExampleData(rootDir, opts.DownloadExampleData);
 runtimePaths = collectRuntimePaths(rootDir);
 if isempty(runtimePaths)

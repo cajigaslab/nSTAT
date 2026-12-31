@@ -17,6 +17,9 @@
   data folder as the toolbox folder and changed to it. With the data inside
   another copy of nSTAT, MATLAB would have run the classes of that copy.
 - Paper Example 5 no longer needs the dataset. It never read it.
+- **`nSTAT_Install` works from any folder.** Called by name while another
+  folder was current, as after an installation from the `.mltbx`, it stopped
+  with "Undefined function 'nSTAT_ExampleDataInfo'".
 - **Example 5 runs in a copy made without Git LFS.** `CovariateSample.mat`
   and `paperHybridFilterExample.mat` in `helpfiles` were stored in Git LFS.
   GitHub's ZIP file, or a clone on a machine without git-lfs, had a short text

@@ -791,6 +791,23 @@ classdef nstColl < handle
         
         
         function [xK,WK, Qhat,gammahat,logll,fitResults] = ssglm(nstCollObj,windowTimes,numBasis,numVarEstIter,fitType)
+            %SSGLM state-space GLM of one neuron over trials (Czanner et al. 2008).
+            % The collection holds one spike train per trial. Each trial is
+            % divided into numBasis pulses, and the log rate of a pulse walks
+            % randomly from trial to trial.
+            %
+            % windowTimes   - edges of the spike-history windows (s); [] for none
+            % numBasis      - number of pulses; default: one per 20 ms
+            % numVarEstIter - resamplings for the start value of Qhat; default 10
+            % fitType       - 'poisson' (default) or 'binomial'
+            %
+            % xK         - state of each pulse (rows) in each trial (columns):
+            %              log of the spikes per bin, or log odds for 'binomial'
+            % WK         - covariance of the states of each trial
+            % Qhat       - variance of the step between trials of each pulse
+            % gammahat   - history coefficients
+            % logll      - log-likelihood of the spikes, up to a constant
+            % fitResults - FitResult with standard errors, AIC and BIC
             if(nargin<5 || isempty(fitType))
                fitType='poisson';%'binomial'; 
             end

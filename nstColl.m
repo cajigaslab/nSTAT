@@ -807,7 +807,11 @@ classdef nstColl < handle
             % Qhat       - variance of the step between trials of each pulse
             % gammahat   - history coefficients
             % logll      - log-likelihood of the spikes, up to a constant
-            % fitResults - FitResult with standard errors, AIC and BIC
+            % fitResults - FitResult with standard errors, AIC and BIC. The standard
+            %              error of a variance is NaN where the spikes do not
+            %              determine it. As for every GLM of the toolbox, AIC and
+            %              BIC of a 'poisson' fit come from the deviance: do not
+            %              compare them with those of a 'binomial' fit.
             if(nargin<5 || isempty(fitType))
                fitType='poisson';%'binomial'; 
             end

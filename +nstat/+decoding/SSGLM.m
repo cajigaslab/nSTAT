@@ -15,7 +15,9 @@ classdef SSGLM
  % PPSS_EMFB -- Forward-backward EM variant.
  % PPSS_EM -- Main EM loop. Stops when the parameters settle.
  % PPSS_EStep -- Forward-backward E-step.
- % PPSS_MStep -- Closed-form M-step (Q, gamma).
+ % PPSS_MStep -- M-step: Q in closed form, gamma by Newton's method.
+ % historyTerms -- Gradient and information of one trial for gamma.
+ % fitResult -- FitResult with standard errors, AIC and BIC.
  % observedLogLikelihood -- Log-likelihood of the spikes (Eqs. A6-A7).
  % posteriorLogDet -- Log determinant of the posterior of all states.
  %
@@ -87,6 +89,7 @@ classdef SSGLM
  while(stoppingCriteria~=1 && cnt<maxIter)
  display('EMFB: Forward EM');
  [xK,WK, Wku,Qhat(:,cnt+1),gammahat(cnt+1,:),logll(cnt),~,~,nIter1,negLL]=nstat.decoding.SSGLM.PPSS_EM(A,Qhat(:,cnt),xK0,dN,fitType,delta,gammahat(cnt,:),windowTimes, numBasis,HkAll); 
+ x0Pass = xK0; % start state of the pass that is kept
  if(~negLL)
  display('EMFB: Backward EM');
  [xKR,~, ~,QhatR(:,cnt+1),gammahatR(cnt+1,:),logllR(cnt),~,~,nIter2,negLL]=nstat.decoding.SSGLM.PPSS_EM(A,Qhat(:,cnt+1),xK(:,end),flipud(dN),fitType,delta,gammahat(cnt+1,:),windowTimes, numBasis,HkAllR);
@@ -101,13 +104,13 @@ classdef SSGLM
  Qhat(:,cnt+1) = Qhat2;
  gammahat(cnt+1,:) = gammahat2;
  logll(cnt) = logll2;
-
+ x0Pass = xKR(:,end);
  end
  end
  end
 
  if(cnt==1 || logll(cnt)>bestLL)
- bestPass = cnt; bestLL = logll(cnt);
+ bestPass = cnt; bestLL = logll(cnt); x0Final = x0Pass;
  xKFinal = xK; WKFinal = WK; WkuFinal = Wku;
  end
 
@@ -145,25 +148,29 @@ classdef SSGLM
  end
 
  %States, variances and likelihood all come from the best pass
- x0Final = xKFinal(:,1);
  QhatAll = Qhat;
  Qhat = QhatAll(:,bestPass+1);
  gammahatAll = gammahat;
  gammahat = gammahatAll(bestPass+1,:);
  logll = bestLL;
 
- K=size(dN,1);
- SumXkTermsFinal = diag(Qhat)*K;
- McInfo=100;
  McCI = 3000;
 
  nIter = [];%[nIter1,nIter2,nIter3];
 
- InfoMat = DecodingAlgorithms.estimateInfoMat(fitType,dN,HkAll,A,x0Final,xKFinal,WKFinal,WkuFinal,Qhat,gammahat,windowTimes,SumXkTermsFinal,delta,McInfo);
- fitResults = DecodingAlgorithms.prepareEMResults(fitType,neuronName,dN,HkAll,xKFinal,WKFinal,Qhat,gammahat,windowTimes,delta,InfoMat);
+ fitResults = nstat.decoding.SSGLM.fitResult(fitType,neuronName,dN,HkAll,A,x0Final,xKFinal,WKFinal,WkuFinal,Qhat,gammahat,windowTimes,delta);
  [stimCIs, stimulus] = DecodingAlgorithms.ComputeStimulusCIs(fitType,xKFinal,WkuFinal,delta,McCI);
  % 
 
+ end
+ function fitResults = fitResult(fitType,neuronName,dN,HkAll,A,x0,xK,WK,Wku,Q,gamma,windowTimes,delta)
+ %FITRESULT summary of a fit, for PPSS_EMFB and nstColl.ssglm.
+ %
+ % x0 is the start state with which xK, WK and Wku were found.
+ numDraws = 100;
+ [~,~,~,~,SumXkTerms] = nstat.decoding.SSGLM.PPSS_EStep(A,Q,x0,dN,HkAll,fitType,delta,gamma,size(xK,1));
+ infoMat = DecodingAlgorithms.estimateInfoMat(fitType,dN,HkAll,A,x0,xK,WK,Wku,Q,gamma,windowTimes,SumXkTerms,delta,numDraws);
+ fitResults = DecodingAlgorithms.prepareEMResults(fitType,neuronName,dN,HkAll,xK,WK,Q,gamma,windowTimes,delta,infoMat);
  end
  function [xKFinal,WKFinal, WkuFinal,Qhat,gammahat,logll,QhatAll,gammahatAll,nIter,negLL]=PPSS_EM(A,Q0,x0,dN,fitType,delta,gamma0,windowTimes, numBasis,Hk)
  if(nargin<9 || isempty(numBasis))
@@ -477,86 +484,26 @@ classdef SSGLM
  maxIter=300;
  while(~converged && iter<maxIter)
  % disp([' - Newton-Raphson alg. iter #',num2str(iter)])
- if(strcmp(fitType,'poisson'))
-
  gradQ=zeros(size(gamma_new,2),1);
- jacQ =zeros(size(gamma_new,2),size(gamma_new,2));
+ infoQ=zeros(size(gamma_new,2),size(gamma_new,2));
  for k=1:K
  Hk=HkAll{k};
-
- Wk = basisMat*diag(W_K(:,:,k));
- stimK=basisMat*(x_K(:,k));
- histEffect=exp(gamma_new*Hk')';
- stimEffect=exp(stimK)+exp(stimK)/2.*Wk;
- % stimEffect=exp(stimK+Wk*0.5);
- lambdaDelta = stimEffect.*histEffect;
-
- gradQ = gradQ + Hk'*dN(k,:)' - Hk'*lambdaDelta;
- % jacQ = jacQ - diag(diag((Hk.*repmat(lambdaDelta,[1 size(Hk,2)]))'*Hk));
- jacQ = jacQ - (Hk.*repmat(lambdaDelta,[1 size(Hk,2)]))'*Hk;
+ [gradk,infok]=nstat.decoding.SSGLM.historyTerms(fitType,dN(k,:)',Hk,...
+ basisMat*x_K(:,k)+Hk*gamma_new',basisMat*diag(W_K(:,:,k)));
+ gradQ = gradQ + gradk;
+ infoQ = infoQ + infok;
  end
 
- elseif(strcmp(fitType,'binomial'))
- gradQ=zeros(size(gamma_new,2),1);
- jacQ =zeros(size(gamma_new,2),size(gamma_new,2));
- for k=1:K
- Hk=HkAll{k};
-
- Wk = basisMat*diag(W_K(:,:,k));
- stimK=basisMat*(x_K(:,k));
-
- histEffect=exp(gamma_new*Hk')';
- stimEffect=exp(stimK);
- % stimEffect=exp(stimK+Wk*0.5);
- C = stimEffect.*histEffect;
- M = 1./C;
- lambdaDelta = exp(stimK+(gamma*Hk')')./(1+exp(stimK+(gamma*Hk')'));
- ExpLambdaDelta = lambdaDelta+Wk.*(lambdaDelta.*(1-lambdaDelta).*(1-2*lambdaDelta))/2;
- ExpLDSquaredTimesInvExp = (lambdaDelta).^2.*1./C;
- ExpLDCubedTimesInvExpSquared = (lambdaDelta).^3.*M.^2 +Wk/2.*(3.*M.^4.*lambdaDelta.^3+12.*lambdaDelta.^3.*M.^3-12.*M.^4.*lambdaDelta.^4);
-
- % ExpLambdaDeltaTimesExp = C.*lambdaDelta + (2.*C.*lambdaDelta-3*C.*lambdaDelta.*lambdaDelta).*Wk/2;
- % ExpLambdaDeltaTimesExpSquared = C.^2.*lambdaDelta + (7.*C.^2.*lambdaDelta-5*C.^2.*lambdaDelta.*lambdaDelta).*Wk/2;
-
- % lambdaDelta = C./(1+C);
-
- % gradQ = gradQ + (Hk.*repmat(1-lambdaDelta,[1,size(Hk,2)]))'*dN(k,:)'...
- % - (Hk.*repmat(C,[1,size(Hk,2)]))'*lambdaDelta;
- % jacQ = jacQ - (Hk.*repmat(C.*lambdaDelta.*dN(k,:)',[1,size(Hk,2)]))'*Hk...
- % - (Hk.*repmat(lambdaDelta,[1,size(Hk,2)]))'*Hk...
- % - (Hk.*repmat(C.^2.*lambdaDelta,[1,size(Hk,2)]))'*Hk;
- gradQ = gradQ + (Hk.*repmat(1-ExpLambdaDelta,[1,size(Hk,2)]))'*dN(k,:)'...
- - (Hk.*repmat(ExpLDSquaredTimesInvExp./lambdaDelta,[1,size(Hk,2)]))'*lambdaDelta;
- jacQ = jacQ - (Hk.*repmat(ExpLDSquaredTimesInvExp.*dN(k,:)',[1,size(Hk,2)]))'*Hk...
- - (Hk.*repmat(ExpLDSquaredTimesInvExp,[1,size(Hk,2)]))'*Hk...
- - (Hk.*repmat(2*ExpLDCubedTimesInvExpSquared,[1,size(Hk,2)]))'*Hk;
-
+ step = (pinv(infoQ)*gradQ)';
+ if(any(isnan(step)))
+ break;
  end
-
- end
-
- gamma_newTemp = (gamma_new'-pinv(jacQ)*gradQ)';
- if(any(isnan(gamma_newTemp)))
- gamma_newTemp = gamma_new;
- % gradQ=max(gradQ,-10);
- % gradQ=min(gradQ,10);
- % gamma_newTemp = (gamma_new' - jacQ\gradQ)';
- % if(any(isnan(gamma_newTemp)))
- % if(isinf(gamma_new))
- % gamma_newTemp(isinf(gamma_new))=-5;
- % else
- % gamma_newTemp=gamma_new; 
- % end
- % 
- % end
- % elseif(abs(gamma_newTemp)>1e1)
- % gamma_newTemp = sign(gamma_newTemp)*1e1;
- end
- mabsDiff = max(abs(gamma_newTemp - gamma_new));
- if(mabsDiff<10^-2)
+ % A full step from a far start value can jump to where a bin is certain
+ % to hold a spike; the gradient is zero there.
+ gamma_new = gamma_new+step/max([abs(step) 1]);
+ if(max(abs(step))<10^-2)
  converged=1;
  end
- gamma_new=gamma_newTemp;
  iter=iter+1;
  end
  %Keep gamma from getting too large since this effect is
@@ -566,6 +513,28 @@ classdef SSGLM
  end
 
  % pause;
+ end
+
+ function [grad,info] = historyTerms(fitType,dNk,Hk,eta,Wk)
+ %HISTORYTERMS one trial's gradient and information for the history coefficients.
+ %
+ % eta is the expected log rate (for 'binomial' the log odds) per bin at the
+ % current coefficients, and Wk its variance. The two are the first and the
+ % negative second derivative of the expected log-likelihood in PPSS_EStep,
+ % which is taken to second order in eta. With Wk=0 they belong to known
+ % states.
+ if(strcmp(fitType,'poisson'))
+ rate = exp(eta).*(1+Wk/2);
+ slope = dNk-rate;
+ weight = rate;
+ elseif(strcmp(fitType,'binomial'))
+ p = 1./(1+exp(-eta));
+ v = p.*(1-p);
+ slope = dNk.*(1-p-Wk/2.*v.*(1-2*p)) - v.*(1+Wk/2.*(1-6*v));
+ weight = dNk.*v.*(1+Wk/2.*(1-6*v)) + v.*(1-2*p).*(1+Wk/2.*(1-12*v));
+ end
+ grad = Hk'*slope;
+ info = (Hk.*repmat(weight,[1 size(Hk,2)]))'*Hk;
  end
 
  function W = robustPsdInverse(invW, dim, ridge)

@@ -17,6 +17,10 @@ classdef testSSGLMConvergence < matlab.unittest.TestCase
     %     held the covariances, gammahat the variances, logll the history
     %     coefficients.
     %   - PPSS_EMFB stopped with an error when it built its FitResult.
+    %   - estimateInfoMat had wrong powers of the state variance, and wrong
+    %     second derivatives for binomial fits. The standard errors were 3 to
+    %     30 times too small, and EM left the history coefficients of a
+    %     binomial fit at their start value.
     %
     % nSTAT-python has tests of the same kind in
     % tests/test_ssglm_em_convergence.py.
@@ -73,6 +77,51 @@ classdef testSSGLMConvergence < matlab.unittest.TestCase
             tc.verifyEqual(logll, ...
                 nstat.decoding.SSGLM.observedLogLikelihood(expectedLL, W, cross), ...
                 'AbsTol', 1e-8);
+        end
+
+        function testStandardErrorOfTheStateVariance(tc, seed)
+            % Against the curvature of the exact log-likelihood.
+            dN = tc.simulate(0.3, seed);
+            [xK, WK, Wku, Qhat] = tc.em(dN, 0.01);
+            [~, ~, ~, ~, sumXkTerms] = tc.eStep(dN, Qhat);
+            info = DecodingAlgorithms.estimateInfoMat('poisson', dN, ...
+                repmat({0}, 1, tc.K), eye(tc.R), tc.Start, xK, WK, Wku, Qhat, ...
+                0, [], sumXkTerms, tc.Delta);
+            exact = zeros(tc.R,1);
+            for r = 1:tc.R
+                h = 0.1*Qhat(r)*((1:tc.R)' == r);
+                exact(r) = (2*tc.exactLogLikelihood(dN, sqrt(Qhat)) ...
+                    - tc.exactLogLikelihood(dN, sqrt(Qhat+h)) ...
+                    - tc.exactLogLikelihood(dN, sqrt(Qhat-h)))/h(r)^2;
+            end
+            tc.verifyEqual(sqrt(diag(inv(info))), 1./sqrt(exact), 'RelTol', 0.3);
+        end
+
+        function testHistoryCoefficientsReachTheirMaximum(tc, fitType)
+            % Against numerical derivatives of the log-likelihood of the
+            % spikes, from a start value far from the maximum.
+            [dN, windows] = tc.trialsWithHistory(true, 2);
+            r = 5; delta = 0.001; h = 0.1;
+            x0 = log(mean(dN(:)))*ones(r,1);
+            Hk = tc.history(dN, windows, delta);
+            [xK, WK, Wku, Qhat, gammahat] = nstat.decoding.SSGLM.PPSS_EM(eye(r), ...
+                0.01*ones(r,1), x0, dN, fitType, delta, [-3 -3 -3], windows, r, Hk);
+            [~, ~, ~, ~, sumXkTerms] = nstat.decoding.SSGLM.PPSS_EStep(eye(r), ...
+                Qhat, x0, dN, Hk, fitType, delta, gammahat, r);
+            info = DecodingAlgorithms.estimateInfoMat(fitType, dN, Hk, eye(r), x0, ...
+                xK, WK, Wku, Qhat, gammahat, windows, sumXkTerms, delta, 100);
+            for j = 1:3
+                ll = zeros(1,3);
+                for side = 1:3
+                    g = gammahat; g(j) = g(j) + (side-2)*h;
+                    [~, W, cross, expectedLL] = nstat.decoding.SSGLM.PPSS_EStep( ...
+                        eye(r), Qhat, x0, dN, Hk, fitType, delta, g, r);
+                    ll(side) = nstat.decoding.SSGLM.observedLogLikelihood(expectedLL, W, cross);
+                end
+                tc.verifyEqual(info(r+j,r+j), (2*ll(2)-ll(1)-ll(3))/h^2, 'RelTol', 0.15);
+                % The E-step is approximate, so the slope is not exactly zero.
+                tc.verifyLessThan(abs(ll(3)-ll(1))/(2*h)/sqrt(info(r+j,r+j)), 0.5);
+            end
         end
 
         function testEStepCountsTheSpikesOfEveryTrial(tc, fitType)
@@ -211,8 +260,12 @@ classdef testSSGLMConvergence < matlab.unittest.TestCase
             end
         end
 
-        function [dN, windows, gamma0] = trialsWithHistory(~, withHistory)
+        function [dN, windows, gamma0] = trialsWithHistory(~, withHistory, drop)
             % 15 trials of 0.5 s at 1 kHz; the rate rises over the trials.
+            % With history it is lower by the factor drop for 3 ms after a spike.
+            if nargin < 3
+                drop = 20;
+            end
             rng(5, 'twister');
             numTrials = 15; numBins = 501;
             dN = zeros(numTrials, numBins);
@@ -220,7 +273,7 @@ classdef testSSGLMConvergence < matlab.unittest.TestCase
                 for n = 1:numBins
                     p = 0.02 + 0.003*k;
                     if withHistory && any(dN(k, max(n-3,1):n-1))
-                        p = p/20;
+                        p = p/drop;
                     end
                     dN(k,n) = rand < p;
                 end
@@ -231,6 +284,18 @@ classdef testSSGLMConvergence < matlab.unittest.TestCase
             else
                 windows = [];
                 gamma0 = 0;
+            end
+        end
+
+        function Hk = history(~, dN, windows, delta)
+            maxTime = (size(dN,2)-1)*delta;
+            hist = History(windows, 0, maxTime);
+            Hk = cell(1, size(dN,1));
+            for k = 1:size(dN,1)
+                train = nspikeTrain((find(dN(k,:))-1)*delta);
+                train.setMinTime(0);
+                train.setMaxTime(maxTime);
+                Hk{k} = hist.computeHistory(train).dataToMatrix;
             end
         end
 

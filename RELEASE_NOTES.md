@@ -27,6 +27,14 @@ or `PPSS_EMFB`). Run those fits again.**
 - **`PPSS_EMFB` returns its `FitResult`.** It stopped with an error while
   building it. The states now belong to the same pass as the parameters;
   they came from the last pass before.
+- **EM finds the history coefficients of binomial fits.** A wrong second
+  derivative in `PPSS_MStep` made its steps far too small, so the coefficients
+  stayed at their start value. Poisson fits had the right one.
+- **The standard errors are right.** `estimateInfoMat` had wrong powers of the
+  variance between trials, and the same wrong second derivative for binomial
+  fits. In simulated data the standard errors of `Q` were 3 to 30 times too
+  small, and those of binomial history coefficients about 20 times. They now
+  agree with the curvature of the log-likelihood.
 - The log-likelihood of `PPSS_EStep` no longer becomes infinite when there are
   many basis functions with small variances.
 - `PPSS_EM` returns the whole parameter history (`QhatAll`, `gammahatAll`); it

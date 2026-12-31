@@ -848,10 +848,7 @@ classdef nstColl < handle
             end
             [xK,WK,Wku,Qhat,gammahat,logll]=nstat.decoding.SSGLM.PPSS_EM(A,Q0,x0,dN,fitType,delta,gamma0,windowTimes, numBasis,HkAll);
 
-            % The same summary as in nstat.decoding.SSGLM.PPSS_EMFB.
-            numDraws = 100;
-            infoMat = DecodingAlgorithms.estimateInfoMat(fitType,dN,HkAll,A,x0,xK,WK,Wku,Qhat,gammahat,windowTimes,diag(Qhat)*size(dN,1),delta,numDraws);
-            fitResults = DecodingAlgorithms.prepareEMResults(fitType,psthResult.neuronNumber,dN,HkAll,xK,WK,Qhat,gammahat,windowTimes,delta,infoMat);
+            fitResults = nstat.decoding.SSGLM.fitResult(fitType,psthResult.neuronNumber,dN,HkAll,A,x0,xK,WK,Wku,Qhat,gammahat,windowTimes,delta);
         end
 
 

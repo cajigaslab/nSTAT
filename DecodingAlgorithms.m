@@ -455,6 +455,13 @@ classdef DecodingAlgorithms
 
  end
  function InfoMatrix=estimateInfoMat(fitType,dN,HkAll,A,x0,xK,WK,Wku,Q,gamma,windowTimes,SumXkTerms,delta,Mc)
+ %ESTIMATEINFOMAT observed information of Q and the history coefficients.
+ %
+ % Louis (1982), J R Stat Soc B 44:226-233: the information of the complete
+ % data minus the covariance of the complete-data score given the spikes.
+ % For Q that covariance is exact, because the states are jointly Gaussian
+ % given the spikes. For the history coefficients it comes from Mc draws of
+ % the states. The two groups of parameters are treated as independent.
  if(nargin<14)
  Mc=500;
  end
@@ -465,165 +472,55 @@ classdef DecodingAlgorithms
  else
  J=0;
  end
-
  R=size(Q,1);
- numBasis = R;
+ InfoMatrix=zeros(R+J,R+J);
 
- % The complete data information matrix
- Ic=zeros(J+R,J+R);
- Q=(diag(Q)); % Make sure Q is diagonal matrix
+ % A variance q has the score -K/(2*q)+s/(2*q^2), where s is the sum of the
+ % squared steps of its state from trial to trial.
+ joint = reshape(permute(Wku,[1 3 2 4]),R*K,R*K); % covariance of xK(:)
+ toSteps = speye(R*K)-kron(spdiags(ones(K,1),-1,K,K),sparse(A));
+ steps = toSteps*xK(:)-[A*x0(:); zeros(R*(K-1),1)];
+ stepCov = full(toSteps*joint*toSteps');
+ perState = kron(ones(1,K),speye(R));
+ sCov = full(perState*(2*stepCov.^2+4*(steps*steps').*stepCov)*perState');
+ complete = diag(-K./(2*Q.^2)+diag(SumXkTerms)./Q.^3);
+ InfoMatrix(1:R,1:R) = complete-sCov./(4*(Q*Q').^2);
 
- % FIX (#57): the dead assignment
- % X = SumXkTerms;
- % Ic(1:R,1:R) = K/2*eye(size(Q))/Q^2 + X'/Q^3;
- % previously lived here. It was unconditionally overwritten
- % later in the same function by the canonical assignment
- % Ic(1:R,1:R) = K*eye(size(Q))/(2*Q^2) + (eye(size(Q))/Q^3)*SumXkTerms;
- % Removed to drop a refactor leftover that misled readers
- % into thinking two distinct branches existed.
+ if(J==0)
+ return;
+ end
 
- % Compute information of history terms
  minTime=0;
- maxTime=(size(dN,2)-1)*delta;
- % nst = cell(1,K);
- % if(~isempty(windowTimes))
- % histObj = History(windowTimes,minTime,maxTime);
- % for k=1:K
- % nst{k} = nspikeTrain( (find(dN(k,:)==1)-1)*delta);
- % nst{k}.setMinTime(minTime);
- % nst{k}.setMaxTime(maxTime);
- % Hn{k} = histObj.computeHistory(nst{k}).dataToMatrix;
- % end
- % else
- % for k=1:K
- % Hn{k} = 0;
- % end
- % gamma=0;
- % end
-
- if(~isempty(numBasis))
- basisWidth = (maxTime-minTime)/numBasis;
- sampleRate=1/delta;
- unitPulseBasis=nstColl.generateUnitImpulseBasis(basisWidth,minTime,maxTime,sampleRate);
+ maxTime=(N-1)*delta;
+ unitPulseBasis=nstColl.generateUnitImpulseBasis((maxTime-minTime)/R,minTime,maxTime,1/delta);
  basisMat = unitPulseBasis.data;
- end
 
- jacQ =zeros(size(gamma,2),size(gamma,2));
- if(strcmp(fitType,'poisson'))
+ complete=zeros(J,J);
  for k=1:K
- Hk=HkAll{k};
-
- Wk = basisMat*diag(WK(:,:,k));
- stimK=basisMat*(xK(:,k));
- histEffect=exp(gamma*Hk')';
- stimEffect=exp(stimK)+exp(stimK)/2.*Wk;
- lambdaDelta = stimEffect.*histEffect;
-
- jacQ = jacQ - (Hk.*repmat(lambdaDelta,[1 size(Hk,2)]))'*Hk;
+ [~,infok]=nstat.decoding.SSGLM.historyTerms(fitType,dN(k,:)',HkAll{k},...
+ basisMat*xK(:,k)+HkAll{k}*gamma',basisMat*diag(WK(:,:,k)));
+ complete = complete+infok;
  end
 
- elseif(strcmp(fitType,'binomial'))
- for k=1:K
- Hk=HkAll{k};
- Wk = basisMat*diag(WK(:,:,k));
- stimK=basisMat*(xK(:,k));
-
- histEffect=exp(gamma*Hk')';
- stimEffect=exp(stimK);
- C = stimEffect.*histEffect;
- M = 1./C;
- lambdaDelta = exp(stimK+(gamma*Hk')')./(1+exp(stimK+(gamma*Hk')'));
- ExpLambdaDelta = lambdaDelta+Wk.*(lambdaDelta.*(1-lambdaDelta).*(1-2*lambdaDelta))/2;
- ExpLDSquaredTimesInvExp = (lambdaDelta).^2.*1./C;
- ExpLDCubedTimesInvExpSquared = (lambdaDelta).^3.*M.^2 +Wk/2.*(3.*M.^4.*lambdaDelta.^3+12.*lambdaDelta.^3.*M.^3-12.*M.^4.*lambdaDelta.^4);
-
- jacQ = jacQ - (Hk.*repmat(ExpLDSquaredTimesInvExp.*dN(k,:)',[1,size(Hk,2)]))'*Hk...
- - (Hk.*repmat(ExpLDSquaredTimesInvExp,[1,size(Hk,2)]))'*Hk...
- - (Hk.*repmat(2*ExpLDCubedTimesInvExpSquared,[1,size(Hk,2)]))'*Hk;
-
- end
-
- end 
-
- Ic(1:R,1:R)=K*eye(size(Q))/(2*(Q)^2)+(eye(size(Q))/((Q)^3))*SumXkTerms;
-
- if(~isempty(windowTimes))
- Ic((R+1):(R+J),(R+1):(R+J)) = -jacQ;
- end
- xKDraw = zeros(numBasis,K,Mc);
- for r=1:numBasis 
+ xKDraw = zeros(R,K,Mc);
+ for r=1:R
  WkuTemp=squeeze(Wku(r,r,:,:));
- % [vec,val]=eig(Wku ); val(val<=0)=eps;
- % Wku =vec*val*vec';
- [chol_m,p]=chol(WkuTemp);
- if(numel(chol_m)==1)
- chol_m = diag(repmat(chol_m,[K 1]));
- end
+ chol_m=chol(WkuTemp);
  for c=1:Mc % for r-th step function simulate the path of size K
- z=zeros(K,1);
- z=normrnd(0,1,K,1);
- xKDraw(r,:,c)=xK(r,:)+(chol_m'*z)';
+ xKDraw(r,:,c)=xK(r,:)+(chol_m'*normrnd(0,1,K,1))';
  end
  end
 
- Im=zeros(J+R,J+R);
- ImMC=zeros(J+R,J+R);
-
+ meanSquare=zeros(J,1);
  for c=1:Mc
-
- gradQGammahat=zeros(size(gamma,2),1);
- gradQQhat=zeros(1,R); 
- if(strcmp(fitType,'poisson'))
+ score=zeros(J,1);
  for k=1:K
- Hk=HkAll{k};
- stimK=basisMat*(xKDraw(:,k,c));
- histEffect=exp(gamma*Hk')';
- stimEffect=exp(stimK);
- lambdaDelta = stimEffect.*histEffect;
- gradQGammahat = gradQGammahat + Hk'*dN(k,:)' - Hk'*lambdaDelta;
- if(k==1)
- gradQQhat = ((xKDraw(:,k,c)-A*x0).*(xKDraw(:,k,c)-A*x0));
- else
- gradQQhat = gradQQhat+((xKDraw(:,k,c)-A*xKDraw(:,k-1,c)).*(xKDraw(:,k,c)-A*xKDraw(:,k-1,c)));
+ score = score+nstat.decoding.SSGLM.historyTerms(fitType,dN(k,:)',HkAll{k},...
+ basisMat*xKDraw(:,k,c)+HkAll{k}*gamma',0);
  end
-
+ meanSquare = meanSquare+score.^2/Mc;
  end
- elseif(strcmp(fitType,'binomial'))
- for k=1:K
- Hk=HkAll{k};
- Wk = basisMat*diag(WK(:,:,k));
- stimK=basisMat*(xKDraw(:,k,c));
-
- histEffect=exp(gamma*Hk')';
- stimEffect=exp(stimK);
- % 
- C = stimEffect.*histEffect;
- M = 1./C;
- lambdaDelta = exp(stimK+(gamma*Hk')')./(1+exp(stimK+(gamma*Hk')'));
- ExpLambdaDelta = lambdaDelta+Wk.*(lambdaDelta.*(1-lambdaDelta).*(1-2*lambdaDelta))/2;
- ExpLDSquaredTimesInvExp = (lambdaDelta).^2.*1./C;
- ExpLDCubedTimesInvExpSquared = (lambdaDelta).^3.*M.^2 +Wk/2.*(3.*M.^4.*lambdaDelta.^3+12.*lambdaDelta.^3.*M.^3-12.*M.^4.*lambdaDelta.^4);
-
- gradQGammahat = gradQGammahat + (Hk.*repmat(1-ExpLambdaDelta,[1,size(Hk,2)]))'*dN(k,:)'...
- - (Hk.*repmat(ExpLDSquaredTimesInvExp./lambdaDelta,[1,size(Hk,2)]))'*lambdaDelta;
- if(k==1)
- gradQQhat = ((xKDraw(:,k,c)-A*x0).*(xKDraw(:,k,c)-A*x0));
- else
- gradQQhat = gradQQhat+((xKDraw(:,k,c)-A*xKDraw(:,k-1,c)).*(xKDraw(:,k,c)-A*xKDraw(:,k-1,c)));
- end
- end
-
- end
-
- gradQQhat =.5*eye(size(Q))/Q*gradQQhat - diag(K/2*eye(size(Q))/Q^2);
- ImMC(1:R,1:R)=ImMC(1:R,1:R)+gradQQhat*gradQQhat';
- if(~isempty(windowTimes))
- ImMC((R+1):(R+J),(R+1):(R+J)) = ImMC((R+1):(R+J),(R+1):(R+J))+diag(diag(gradQGammahat*gradQGammahat'));
- end
- end
- Im=ImMC/Mc;
-
- InfoMatrix=Ic-Im; % Observed information matrix
+ InfoMatrix((R+1):(R+J),(R+1):(R+J)) = complete-diag(meanSquare);
 
  end
  function [spikeRateSig, ProbMat,sigMat]=computeSpikeRateCIs(xK,Wku,dN,t0,tf,fitType,delta,gamma,windowTimes,Mc,alphaVal)

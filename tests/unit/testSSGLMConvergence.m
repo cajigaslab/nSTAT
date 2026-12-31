@@ -41,6 +41,7 @@ classdef testSSGLMConvergence < matlab.unittest.TestCase
         seed = {1, 2, 3, 4}
         seed3 = {1, 2, 3}
         fitType = {'poisson', 'binomial'}
+        startGamma = {-3, 0}
         withHistory = {false, true}
     end
 
@@ -156,15 +157,15 @@ classdef testSSGLMConvergence < matlab.unittest.TestCase
                 'AbsTol', 1e-12);
         end
 
-        function testHistoryCoefficientsReachTheirMaximum(tc, fitType)
+        function testHistoryCoefficientsReachTheirMaximum(tc, fitType, startGamma)
             % Against numerical derivatives of the log-likelihood of the
-            % spikes, from a start value far from the maximum.
+            % spikes, from start values far from the maximum and from zero.
             [dN, windows] = tc.trialsWithHistory(true, 2);
             r = 5; delta = 0.001; h = 0.1;
             x0 = log(mean(dN(:)))*ones(r,1);
             Hk = tc.history(dN, windows, delta);
             [xK, WK, Wku, Qhat, gammahat, ~, ~, ~, ~, ~, x0] = nstat.decoding.SSGLM.PPSS_EM(eye(r), ...
-                0.01*ones(r,1), x0, dN, fitType, delta, [-3 -3 -3], windows, r, Hk);
+                0.01*ones(r,1), x0, dN, fitType, delta, startGamma*[1 1 1], windows, r, Hk);
             [~, ~, ~, ~, sumXkTerms] = nstat.decoding.SSGLM.PPSS_EStep(eye(r), ...
                 Qhat, x0, dN, Hk, fitType, delta, gammahat, r);
             info = DecodingAlgorithms.estimateInfoMat(fitType, dN, Hk, eye(r), x0, ...

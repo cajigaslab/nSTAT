@@ -496,7 +496,9 @@ classdef SSGLM
 
  gamma_new = gamma;
 
- if(~isempty(windowTimes) && any(gamma_new~=0))
+ % Without history windows HkAll{k} is the number 0. A start value of zero
+ % does not mean that there is no history.
+ if(~isempty(windowTimes) && size(HkAll{1},1)==N)
  % A window that never holds a spike (refractory period) has its optimum at
  % -inf. Its coefficient gets the limit below at once.
  spikes = 0; bins = 0;

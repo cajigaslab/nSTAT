@@ -101,13 +101,8 @@ table td { padding:7px 5px; text-align:left; vertical-align:top; border:1px soli
 <span class="comment">% load the rat trajectory and spiking data;</span>
 close <span class="string">all</span>;
 warning <span class="string">off</span>;
-installPath = which(<span class="string">'nSTAT_Install'</span>);
-<span class="keyword">if</span> isempty(installPath)
-    error(<span class="string">'AnalysisExamples:MissingInstallPath'</span>, <span class="keyword">...</span>
-        <span class="string">'Could not locate nSTAT_Install.m on the MATLAB path.'</span>);
-<span class="keyword">end</span>
-glmDataPath = fullfile(fileparts(installPath), <span class="string">'data'</span>, <span class="string">'glm_data.mat'</span>);
-load(glmDataPath);
+dataDir = getPaperDataDirs();
+load(fullfile(dataDir, <span class="string">'glm_data.mat'</span>));
 </pre>
 <p>visualize the raw data</p>
 <pre class="codeinput">figure;
@@ -212,13 +207,8 @@ legend(<span class="string">'Linear'</span>,<span class="string">'Quadratic'</sp
 % load the rat trajectory and spiking data;
 close all;
 warning off;
-installPath = which('nSTAT_Install');
-if isempty(installPath)
-    error('AnalysisExamples:MissingInstallPath', ...
-        'Could not locate nSTAT_Install.m on the MATLAB path.');
-end
-glmDataPath = fullfile(fileparts(installPath), 'data', 'glm_data.mat');
-load(glmDataPath);
+dataDir = getPaperDataDirs();
+load(fullfile(dataDir, 'glm_data.mat'));
 
 %%
 % visualize the raw data

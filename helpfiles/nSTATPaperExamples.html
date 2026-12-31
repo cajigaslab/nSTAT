@@ -201,7 +201,7 @@ table td { padding:7px 5px; text-align:left; vertical-align:top; border:1px soli
 <pre class="codeinput">    close <span class="string">all</span>; clear <span class="string">all</span>;
     [dataDir,mEPSCDir,explicitStimulusDir,psthDir,placeCellDataDir] = <span class="keyword">...</span>
         getPaperDataDirs();
-    nSTATRootDir = fileparts(dataDir);
+    nSTATRootDir = fileparts(which(<span class="string">'nSTAT_Install'</span>));
     <span class="keyword">if</span> exist(nSTATRootDir,<span class="string">'dir'</span>) == 7 &amp;&amp; ~strcmp(pwd,nSTATRootDir)
         cd(nSTATRootDir);
     <span class="keyword">end</span>
@@ -384,7 +384,7 @@ Analyzing Configuration #2: Neuron #1
 <pre class="codeinput">close <span class="string">all</span>;
 [dataDir,mEPSCDir,explicitStimulusDir,psthDir,placeCellDataDir] = <span class="keyword">...</span>
     getPaperDataDirs();
-nSTATRootDir = fileparts(dataDir);
+nSTATRootDir = fileparts(which(<span class="string">'nSTAT_Install'</span>));
 <span class="keyword">if</span> exist(nSTATRootDir,<span class="string">'dir'</span>) == 7 &amp;&amp; ~strcmp(pwd,nSTATRootDir)
     cd(nSTATRootDir);
 <span class="keyword">end</span>
@@ -1037,7 +1037,7 @@ nstatRoot = fileparts(installPath);
     cd(nstatRoot);
 <span class="keyword">end</span>
 addpath(nstatRoot,<span class="string">'-begin'</span>);
-load(fullfile(nstatRoot,<span class="string">'data'</span>,<span class="string">'SSGLMExampleData.mat'</span>));
+load(fullfile(dataDir,<span class="string">'SSGLMExampleData.mat'</span>));
 fitResults = FitResult.fromStructure(fR);
 psthResult = FitResult.fromStructure(psthR);
 </pre>
@@ -1051,7 +1051,7 @@ nstatRoot = fileparts(installPath);
 if exist(nstatRoot,'dir') == 7 &amp;&amp; ~strcmp(pwd,nstatRoot)
 end
 addpath(nstatRoot,'-begin');
-load(fullfile(nstatRoot,'data','SSGLMExampleData.mat'));
+load(fullfile(dataDir,'SSGLMExampleData.mat'));
 fitResults = FitResult.fromStructure(fR);
 psthResult = FitResult.fromStructure(psthR);
 </pre>
@@ -2560,84 +2560,6 @@ parity = struct();
 <span class="keyword">if</span> exist(<span class="string">'numRealizations'</span>,<span class="string">'var'</span>)
     parity.num_realizations = numRealizations;
 <span class="keyword">end</span>
-
-<span class="keyword">function</span> [dataDir,mEPSCDir,explicitStimulusDir,psthDir,placeCellDataDir] = <span class="keyword">...</span>
-    getPaperDataDirs()
-<span class="comment">% Resolve local data folders robustly when Live Editor executes from a temp</span>
-<span class="comment">% location (e.g., /private/var/.../T).</span>
-candidateRoots = {};
-
-scriptPath = mfilename(<span class="string">'fullpath'</span>);
-<span class="keyword">if</span> ~isempty(scriptPath)
-    candidateRoots = appendCandidateRoot(candidateRoots, fileparts(fileparts(scriptPath)));
-<span class="keyword">end</span>
-
-paperPath = which(<span class="string">'nSTATPaperExamples'</span>);
-<span class="keyword">if</span> ~isempty(paperPath)
-    candidateRoots = appendCandidateRoot(candidateRoots, fileparts(fileparts(paperPath)));
-<span class="keyword">end</span>
-
-installPath = which(<span class="string">'nSTAT_Install'</span>);
-<span class="keyword">if</span> ~isempty(installPath)
-    candidateRoots = appendCandidateRoot(candidateRoots, fileparts(installPath));
-<span class="keyword">end</span>
-
-<span class="keyword">try</span>
-    activeFile = matlab.desktop.editor.getActiveFilename;
-<span class="keyword">catch</span>
-    activeFile = <span class="string">''</span>;
-<span class="keyword">end</span>
-<span class="keyword">if</span> ~isempty(activeFile)
-    candidateRoots = appendCandidateRoot(candidateRoots, fileparts(fileparts(activeFile)));
-<span class="keyword">end</span>
-
-candidateRoots = appendCandidateRoot(candidateRoots, pwd);
-
-nSTATDir = <span class="string">''</span>;
-<span class="keyword">for</span> iRoot = 1:numel(candidateRoots)
-    candidateDataDir = fullfile(candidateRoots{iRoot}, <span class="string">'data'</span>);
-    <span class="keyword">if</span> exist(candidateDataDir, <span class="string">'dir'</span>) == 7
-        nSTATDir = candidateRoots{iRoot};
-        <span class="keyword">break</span>;
-    <span class="keyword">end</span>
-<span class="keyword">end</span>
-
-<span class="keyword">if</span> isempty(nSTATDir)
-    error(<span class="string">'nSTATPaperExamples:MissingInstallPath'</span>, <span class="keyword">...</span>
-        [<span class="string">'Could not resolve the nSTAT root path. Checked roots derived from '</span>, <span class="keyword">...</span>
-         <span class="string">'mfilename, which(''nSTATPaperExamples''), which(''nSTAT_Install''), '</span>, <span class="keyword">...</span>
-         <span class="string">'the active editor file, and pwd.'</span>]);
-<span class="keyword">end</span>
-
-dataDir = fullfile(nSTATDir,<span class="string">'data'</span>);
-mEPSCDir = fullfile(dataDir,<span class="string">'mEPSCs'</span>);
-explicitStimulusDir = fullfile(dataDir,<span class="string">'Explicit Stimulus'</span>);
-psthDir = fullfile(dataDir,<span class="string">'PSTH'</span>);
-placeCellDataDir = fullfile(dataDir,<span class="string">'Place Cells'</span>);
-
-<span class="keyword">if</span> exist(dataDir,<span class="string">'dir'</span>) ~= 7
-    error(<span class="string">'nSTATPaperExamples:MissingDataDir'</span>, <span class="keyword">...</span>
-        <span class="string">'Could not find local nSTAT data folder at %s'</span>, dataDir);
-<span class="keyword">end</span>
-<span class="keyword">end</span>
-
-<span class="keyword">function</span> roots = appendCandidateRoot(roots, startDir)
-<span class="keyword">if</span> isempty(startDir)
-    <span class="keyword">return</span>;
-<span class="keyword">end</span>
-
-thisDir = startDir;
-<span class="keyword">while</span> true
-    <span class="keyword">if</span> ~any(strcmp(roots, thisDir))
-        roots{end+1} = thisDir; <span class="comment">%#ok&lt;AGROW&gt;</span>
-    <span class="keyword">end</span>
-    parentDir = fileparts(thisDir);
-    <span class="keyword">if</span> strcmp(parentDir, thisDir)
-        <span class="keyword">break</span>;
-    <span class="keyword">end</span>
-    thisDir = parentDir;
-<span class="keyword">end</span>
-<span class="keyword">end</span>
 </pre>
 <img vspace="5" hspace="5" src="nSTATPaperExamples_25.png" alt=""> <p class="footer">
 <br>
@@ -2686,7 +2608,7 @@ echo off;
     close all; clear all;
     [dataDir,mEPSCDir,explicitStimulusDir,psthDir,placeCellDataDir] = ...
         getPaperDataDirs();
-    nSTATRootDir = fileparts(dataDir);
+    nSTATRootDir = fileparts(which('nSTAT_Install'));
     if exist(nSTATRootDir,'dir') == 7 && ~strcmp(pwd,nSTATRootDir)
         cd(nSTATRootDir);
     end
@@ -2886,7 +2808,7 @@ close all;
 close all;
 [dataDir,mEPSCDir,explicitStimulusDir,psthDir,placeCellDataDir] = ...
     getPaperDataDirs();
-nSTATRootDir = fileparts(dataDir);
+nSTATRootDir = fileparts(which('nSTAT_Install'));
 if exist(nSTATRootDir,'dir') == 7 && ~strcmp(pwd,nSTATRootDir)
     cd(nSTATRootDir);
 end
@@ -3476,7 +3398,7 @@ if exist(nstatRoot,'dir') == 7 && ~strcmp(pwd,nstatRoot)
     cd(nstatRoot);
 end
 addpath(nstatRoot,'-begin');
-load(fullfile(nstatRoot,'data','SSGLMExampleData.mat'));
+load(fullfile(dataDir,'SSGLMExampleData.mat'));
 fitResults = FitResult.fromStructure(fR);
 psthResult = FitResult.fromStructure(psthR);
 
@@ -4881,85 +4803,6 @@ end
 if exist('numRealizations','var')
     parity.num_realizations = numRealizations;
 end
-
-function [dataDir,mEPSCDir,explicitStimulusDir,psthDir,placeCellDataDir] = ...
-    getPaperDataDirs()
-% Resolve local data folders robustly when Live Editor executes from a temp
-% location (e.g., /private/var/.../T).
-candidateRoots = {};
-
-scriptPath = mfilename('fullpath');
-if ~isempty(scriptPath)
-    candidateRoots = appendCandidateRoot(candidateRoots, fileparts(fileparts(scriptPath)));
-end
-
-paperPath = which('nSTATPaperExamples');
-if ~isempty(paperPath)
-    candidateRoots = appendCandidateRoot(candidateRoots, fileparts(fileparts(paperPath)));
-end
-
-installPath = which('nSTAT_Install');
-if ~isempty(installPath)
-    candidateRoots = appendCandidateRoot(candidateRoots, fileparts(installPath));
-end
-
-try
-    activeFile = matlab.desktop.editor.getActiveFilename;
-catch
-    activeFile = '';
-end
-if ~isempty(activeFile)
-    candidateRoots = appendCandidateRoot(candidateRoots, fileparts(fileparts(activeFile)));
-end
-
-candidateRoots = appendCandidateRoot(candidateRoots, pwd);
-
-nSTATDir = '';
-for iRoot = 1:numel(candidateRoots)
-    candidateDataDir = fullfile(candidateRoots{iRoot}, 'data');
-    if exist(candidateDataDir, 'dir') == 7
-        nSTATDir = candidateRoots{iRoot};
-        break;
-    end
-end
-
-if isempty(nSTATDir)
-    error('nSTATPaperExamples:MissingInstallPath', ...
-        ['Could not resolve the nSTAT root path. Checked roots derived from ', ...
-         'mfilename, which(''nSTATPaperExamples''), which(''nSTAT_Install''), ', ...
-         'the active editor file, and pwd.']);
-end
-
-dataDir = fullfile(nSTATDir,'data');
-mEPSCDir = fullfile(dataDir,'mEPSCs');
-explicitStimulusDir = fullfile(dataDir,'Explicit Stimulus');
-psthDir = fullfile(dataDir,'PSTH');
-placeCellDataDir = fullfile(dataDir,'Place Cells');
-
-if exist(dataDir,'dir') ~= 7
-    error('nSTATPaperExamples:MissingDataDir', ...
-        'Could not find local nSTAT data folder at %s', dataDir);
-end
-end
-
-function roots = appendCandidateRoot(roots, startDir)
-if isempty(startDir)
-    return;
-end
-
-thisDir = startDir;
-while true
-    if ~any(strcmp(roots, thisDir))
-        roots{end+1} = thisDir; %#ok<AGROW>
-    end
-    parentDir = fileparts(thisDir);
-    if strcmp(parentDir, thisDir)
-        break;
-    end
-    thisDir = parentDir;
-end
-end
-
 
 ##### SOURCE END #####
 -->

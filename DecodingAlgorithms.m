@@ -386,7 +386,7 @@ classdef DecodingAlgorithms
  XvalTime{1} = [];
  spikeTraining = currSpikes;
 
- fitResults=FitResult(spikeTraining,labels,numHist,histObj,ensHistObj,lambda,b, dev, stats,AIC,BIC,configColl,XvalData,XvalTime,distrib);
+ fitResults=FitResult(spikeTraining,labels,numHist,histObj,ensHistObj,lambda,b, dev, stats,AIC,BIC,logll,configColl,XvalData,XvalTime,distrib); % FIX: logll was missing, so PPSS_EMFB always ended in an error
  DTCorrection=1;
  makePlot=0;
  Analysis.KSPlot(fitResults,DTCorrection,makePlot);

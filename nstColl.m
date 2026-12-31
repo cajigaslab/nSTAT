@@ -846,7 +846,9 @@ classdef nstColl < handle
                 end
                 gamma0=0;
             end
-            [xK,WK, Qhat,gammahat,logll]=nstat.decoding.SSGLM.PPSS_EM(A,Q0,x0,dN,fitType,delta,gamma0,windowTimes, numBasis,HkAll);
+            % FIX: the third output is the cross-covariance. Without the ~,
+            % Qhat held it, gammahat held Qhat and logll held gammahat.
+            [xK,WK,~,Qhat,gammahat,logll]=nstat.decoding.SSGLM.PPSS_EM(A,Q0,x0,dN,fitType,delta,gamma0,windowTimes, numBasis,HkAll);
 
              minTime=nstCollObj.minTime; maxTime = nstCollObj.maxTime;
              if(~isempty(numBasis))

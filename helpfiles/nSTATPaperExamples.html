@@ -1066,9 +1066,19 @@ subplot(2,2,3); t.plotInvGausTrans;
 subplot(2,2,4); t.plotSeqCorr;
 
 S=FitResSummary(t);
-dAIC=diff(S.AIC)
-dBIC=diff(S.BIC)
 dKS =diff(S.KSStats);
+
+<span class="comment">% The saved SSGLM fit is from 2012. Its AIC and BIC count only the spikes of</span>
+<span class="comment">% the last trial (corrected after v1.7.1), so compare the log-likelihoods of</span>
+<span class="comment">% the spikes of all trials given the two estimated rates.</span>
+allSpikes=[];
+<span class="keyword">for</span> k=1:length(t.neuralSpikeTrain)
+    allSpikes=[allSpikes; t.neuralSpikeTrain{k}.getSigRep.dataToMatrix];
+<span class="keyword">end</span>
+allSpikes=repmat(allSpikes,1,2);
+spikeProb=t.lambda.dataToMatrix*delta;   <span class="comment">% per bin, PSTH and SSGLM</span>
+logLL=sum(allSpikes.*log(spikeProb)+(1-allSpikes).*log(1-spikeProb))
+dLogLL=diff(logLL)
 </pre>
 <pre class="codeoutput">
 %%
@@ -1083,19 +1093,30 @@ subplot(2,2,3); t.plotInvGausTrans;
 subplot(2,2,4); t.plotSeqCorr;
 
 S=FitResSummary(t);
-dAIC=diff(S.AIC)
-
-dAIC =
-
-  -1.7978e+04
-
-dBIC=diff(S.BIC)
-
-dBIC =
-
-  -6.9523e+03
-
 dKS =diff(S.KSStats); 
+
+% The saved SSGLM fit is from 2012. Its AIC and BIC count only the spikes of
+% the last trial (corrected after v1.7.1), so compare the log-likelihoods of
+% the spikes of all trials given the two estimated rates.
+allSpikes=[];
+for k=1:length(t.neuralSpikeTrain)
+    allSpikes=[allSpikes; t.neuralSpikeTrain{k}.getSigRep.dataToMatrix];
+end
+allSpikes=repmat(allSpikes,1,2);
+spikeProb=t.lambda.dataToMatrix*delta;   % per bin, PSTH and SSGLM
+logLL=sum(allSpikes.*log(spikeProb)+(1-allSpikes).*log(1-spikeProb))
+
+logLL =
+
+   1.0e+04 *
+
+   -1.0482   -0.9969
+
+dLogLL=diff(logLL)
+
+dLogLL =
+
+  513.3874
 </pre>
 <img vspace="5" hspace="5" src="nSTATPaperExamples_10.png" alt=""> <pre class="codeinput">close <span class="string">all</span>;
 <span class="comment">% Generate the actual stimulus effect</span>
@@ -3414,9 +3435,19 @@ subplot(2,2,3); t.plotInvGausTrans;
 subplot(2,2,4); t.plotSeqCorr;
 
 S=FitResSummary(t);
-dAIC=diff(S.AIC)
-dBIC=diff(S.BIC)
 dKS =diff(S.KSStats); 
+
+% The saved SSGLM fit is from 2012. Its AIC and BIC count only the spikes of
+% the last trial (corrected after v1.7.1), so compare the log-likelihoods of
+% the spikes of all trials given the two estimated rates.
+allSpikes=[];
+for k=1:length(t.neuralSpikeTrain)
+    allSpikes=[allSpikes; t.neuralSpikeTrain{k}.getSigRep.dataToMatrix];
+end
+allSpikes=repmat(allSpikes,1,2);
+spikeProb=t.lambda.dataToMatrix*delta;   % per bin, PSTH and SSGLM
+logLL=sum(allSpikes.*log(spikeProb)+(1-allSpikes).*log(1-spikeProb))
+dLogLL=diff(logLL)
 
 
 %%

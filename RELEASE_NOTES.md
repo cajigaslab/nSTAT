@@ -1,5 +1,84 @@
 # nSTAT Release Notes
 
+## v1.8.0 — 31-Dec-2026
+
+Corrected state-space GLM (results change), and a release check that fails
+when a figure differs.
+
+**If you used `nstColl.ssglm`, `PPSS_EM` or `PPSS_EMFB`, run those fits
+again.**
+
+### State-space GLM
+
+- **`nstColl.ssglm` returns its outputs in the right order.** It left out one
+  output of `PPSS_EM`. `Qhat` held the covariances between trials, `gammahat`
+  the variances and `logll` the history coefficients, and the `FitResult` was
+  built from these. Without history windows the method stopped with an error.
+- **`PPSS_EM` no longer stops too early.** It ended as soon as the expected
+  complete-data log-likelihood fell. That value leaves out the second term of
+  Eq. A6 in Czanner et al. (2008), and it falls at once when the variance
+  between trials has to grow from its start value. EM then returned the start
+  value after two or three steps, so changes across trials came out too
+  small. The loop now ends when the parameters settle, or after 100 steps,
+  and returns the step with the highest log-likelihood of the observed spikes
+  (Eqs. A6-A7). That log-likelihood is the output `logll`.
+- **EM estimates the state before trial 1**, as in Czanner et al. (2008). It
+  stayed at its start value, the mean of all trials, and this pulled the first
+  trials towards that mean. In a simulated neuron whose rate rose from 10 to
+  40 spikes/s over 50 trials, trial 1 came out at 23 spikes/s that way, and the
+  rate seemed to fall over the first ten trials. Trial 1 now comes out at 14
+  spikes/s, and the rate rises. `PPSS_EM` returns this state as its last output.
+- **AIC and BIC count the spikes of every trial.** They counted the last
+  trial only, so they were far too low and favored the state-space GLM over
+  every other model. `dev`, `AIC`, `BIC` and `logLL` of the `FitResult` are now
+  computed as in `Analysis.GLMFit` and can be compared with those of a PSTH
+  model. The 2012 paper gives no AIC or BIC for this model.
+- **`PPSS_EMFB` returns its `FitResult`.** It stopped with an error while
+  building it. The states now belong to the same pass as the parameters;
+  they came from the last pass before.
+- **EM finds the history coefficients of binomial fits.** A wrong second
+  derivative in `PPSS_MStep` made its steps far too small, so the coefficients
+  stayed at their start value. Poisson fits had the right one. In fits of both
+  types, all coefficients also stayed where they started when one of the start
+  values was exactly zero.
+- **The standard errors are right.** `estimateInfoMat` had wrong powers of the
+  variance between trials, and the same wrong second derivative for binomial
+  fits. In simulated data the standard errors of `Q` were 3 to 30 times too
+  small, and those of binomial history coefficients about 20 times. They now
+  agree with the curvature of the log-likelihood. The standard error is NaN
+  where the log-likelihood does not curve down, because it is highest at a
+  variance of zero or because the spikes do not determine the variance. Before,
+  the root of the absolute value of a negative number was reported.
+- Fits with a history window that never holds a spike, such as a refractory
+  period, are faster. `PPSS_MStep` took 300 steps to reach the limit for the
+  coefficient of that window. The estimates are the same.
+- The log-likelihood of `PPSS_EStep` no longer becomes infinite when there are
+  many basis functions with small variances.
+- `PPSS_EM` returns the whole parameter history (`QhatAll`, `gammahatAll`); it
+  kept the last ten steps, out of order. It no longer draws into figure 1.
+- `nSTATPaperExamples` compares the PSTH model and the saved state-space fit
+  by their log-likelihoods. The AIC and BIC in that saved fit are wrong.
+
+### Release checks
+
+- **A failed figure comparison counts as failed.** `tools/predeploy.sh`
+  reported 7 of 7 steps passed even when `tools/check_readme_figures.sh` had
+  found a difference. That script starts MATLAB without a display since
+  v1.7.0, and R2026a on macOS then returns exit code 0 once a figure has been
+  saved, even after an error. The script now reads the result in the report.
+- **A figure that is one or two pixels larger or smaller is compared.** Three
+  figures of the gallery change by one pixel in size on the same Mac, with the
+  same code and the same MATLAB release, also without a display. The check
+  rejected them because of their size. It now cuts both images to the same
+  size first; the limit for the content is unchanged.
+
+### Website
+
+- **The website builds again.** The build failed for v1.7.1, because version
+  3.0.0 of `linkify-it-py`, published the day before, does not work with
+  `markdown-it-py`. The state-space example on the start page now simulates its
+  own trials, so it runs as it is.
+
 ## v1.7.1 — 31-Dec-2026
 
 Example data from a shared folder, and two installation fixes. No results

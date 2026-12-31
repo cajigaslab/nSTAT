@@ -7,7 +7,8 @@
 # produced PNG against the committed file under docs/figures/.
 #
 # Errors if any figure has SUBSTANTIVE drift (mean |Δ| >= 0.5 in [0,255]
-# space) or is missing in the regen output.
+# space), differs by more than two pixels in size, or is missing in the
+# regen output.
 #
 # CI does NOT run MATLAB. This script must be run locally before pushing
 # changes that touch the README figure dependency set (see project
@@ -68,4 +69,14 @@ MATLAB_CMD="addpath(genpath(pwd)); report = check_readme_figures('FailOnDrift', 
 # -nodisplay: eight figures change in size or layout with the display that
 # MATLAB finds, so the same code could fail this check on another day. The
 # committed gallery is drawn without a display too.
-"$MATLAB_BIN" -nodisplay -batch "$MATLAB_CMD"
+#
+# The report decides, because the exit code cannot be trusted here. After a
+# figure has been saved with -nodisplay, R2026a on macOS returns 0 even after
+# an error or exit(1), so a failed check counted as passed.
+LOG="$(mktemp)"
+trap 'rm -f "$LOG"' EXIT
+"$MATLAB_BIN" -nodisplay -batch "$MATLAB_CMD" 2>&1 | tee "$LOG"
+if ! grep -Eq '^ *PASSED +: true' "$LOG"; then
+    echo "FAIL: the paper figures do not match docs/figures (see the report above)." >&2
+    exit 1
+fi

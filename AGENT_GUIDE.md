@@ -404,8 +404,10 @@ Recent bug class fixes that you should not re-introduce:
 
 - `build_paper_examples.m` — regenerates all paper figures into `docs/figures/`.
 - `check_readme_figures.m` / `check_readme_figures.sh` — README gallery drift
- detector. Regenerates + pixel-diffs; errors on unexplained `SUBSTANTIVE`
- drift; allowlists Example 03's BLAS-noise figures.
+ detector. Regenerates + pixel-diffs (`nstat.docs.compareFigurePair`); errors
+ on unexplained `SUBSTANTIVE` drift; allowlists Example 03's BLAS-noise
+ figures. The shell script reads the result in the report, because MATLAB's
+ exit code is always 0 after a figure has been saved with `-nodisplay`.
 - `check_parity_against_baseline.m` — numeric + plot-structure parity check;
  optionally checks pixel diffs.
 - `generate_baseline_fixtures.m` — write new baselines (only when intentionally

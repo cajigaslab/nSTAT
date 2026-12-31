@@ -791,6 +791,27 @@ classdef nstColl < handle
         
         
         function [xK,WK, Qhat,gammahat,logll,fitResults] = ssglm(nstCollObj,windowTimes,numBasis,numVarEstIter,fitType)
+            %SSGLM state-space GLM of one neuron over trials (Czanner et al. 2008).
+            % The collection holds one spike train per trial. Each trial is
+            % divided into numBasis pulses, and the log rate of a pulse walks
+            % randomly from trial to trial.
+            %
+            % windowTimes   - edges of the spike-history windows (s); [] for none
+            % numBasis      - number of pulses; default: one per 20 ms
+            % numVarEstIter - resamplings for the start value of Qhat; default 10
+            % fitType       - 'poisson' (default) or 'binomial'
+            %
+            % xK         - state of each pulse (rows) in each trial (columns):
+            %              log of the spikes per bin, or log odds for 'binomial'
+            % WK         - covariance of the states of each trial
+            % Qhat       - variance of the step between trials of each pulse
+            % gammahat   - history coefficients
+            % logll      - log-likelihood of the spikes, up to a constant
+            % fitResults - FitResult with standard errors, AIC and BIC. The standard
+            %              error of a variance is NaN where the spikes do not
+            %              determine it. As for every GLM of the toolbox, AIC and
+            %              BIC of a 'poisson' fit come from the deviance: do not
+            %              compare them with those of a 'binomial' fit.
             if(nargin<5 || isempty(fitType))
                fitType='poisson';%'binomial'; 
             end
@@ -846,98 +867,12 @@ classdef nstColl < handle
                 end
                 gamma0=0;
             end
-            [xK,WK, Qhat,gammahat,logll]=nstat.decoding.SSGLM.PPSS_EM(A,Q0,x0,dN,fitType,delta,gamma0,windowTimes, numBasis,HkAll);
+            [xK,WK,Wku,Qhat,gammahat,logll,~,~,~,~,x0]=nstat.decoding.SSGLM.PPSS_EM(A,Q0,x0,dN,fitType,delta,gamma0,windowTimes, numBasis,HkAll);
 
-             minTime=nstCollObj.minTime; maxTime = nstCollObj.maxTime;
-             if(~isempty(numBasis))
-                basisWidth = (maxTime-minTime)/numBasis;
-                sampleRate=1/delta;
-                unitPulseBasis=nstCollObj.generateUnitImpulseBasis(basisWidth,minTime,maxTime,sampleRate);
-                basisMat = unitPulseBasis.data;
-             end
-
-            nCopy = nstCollObj.toSpikeTrain;
-             
-
-            histObj = History(windowTimes);
-            cnt=1; [K,N]=size(dN);
-            R=size(xK,1);
-%             R=numBasis;
-            clear beta otherLabels;
-            lambdaData=[];
-            nst=nstCollObj.nstrain;
-            for k=1:K
-                Hk{k}=histObj.computeHistory(nst{k}).dataToMatrix';
-                
-                stimK=basisMat*xK(:,k);
-
-                histEffect=exp(gammahat(end,:)*Hk{k})';
-                stimEffect=exp(stimK);
-                lambdaDelta = histEffect.*stimEffect;
-                
-                lambdaData = [lambdaData;lambdaDelta/delta];
-                
-                for r=1:R
-                    otherLabels{cnt} = ['b_{' num2str(r) ',' num2str(k) '}'];
-                    beta(cnt) = xK(r,k);
-                    cnt=cnt+1;
-                    
-                end
-            end
-            lambdaData = lambdaData(:);
-            lambdaTime = (minTime:delta:(length(lambdaData)-1)*delta)';
-            nCopy.setMaxTime(max(lambdaTime));
-            nCopy.setMinTime(min(lambdaTime));
-%             otherLabels  = tObj.getLabelsFromMask(neuronNumber);
-            numLabels = length(otherLabels);
-            histLabels  = histObj.computeHistory(nst{1}).getCovLabelsFromMask;
-            otherLabels((numLabels+1):(numLabels+length(histLabels)))=histLabels;
-            clear labels distrib stats b XvalData XvalTime;
-            labels{1}  = otherLabels; % Labels change depending on presence/absense of History or ensCovHist
-            numHist = length(histObj.windowTimes)-1;
-%             histObj = tObj.history;
-            ensHistObj = [];
-%             [lambdaTemp, bTemp, devTemp, statsTemp,AICTemp,BICTemp,distribTemp] = Analysis.GLMFit(tObj,neuronNumber,i,Algorithm);
-           lambdaIndexStr=1;
-                lambda=Covariate(lambdaTime,lambdaData,...
-                       '\Lambda(t)','time',...
-                       's','Hz',strcat('\lambda_{',lambdaIndexStr,'}'));
-                AIC = 2*length(otherLabels)-2*logll(end);
-                BIC = -2*logll(end)+length(otherLabels)*log(length(lambdaData));
-                statsTemp{1}=[];
-                dev=-2*logll(end);
-% lambda{i} = lambdaTemp; 
-            b{1} = [beta';gammahat(end,:)']; 
-            stats{1} = statsTemp;
-%             dev(i) = devTemp;  
-%             AIC(i)= AICTemp; 
-%             BIC(i)= BICTemp;
-
-            distrib{1} =fitType;
-            currSpikes=nst;%nspikeColl.getNST(tObj.getNeuronIndFromName(neuronNames));
-            for n=1:length(currSpikes)
-                currSpikes{n} = currSpikes{n}.nstCopy;
-                currSpikes{n}.setName(nCopy.name);
-            end
-            XvalData{1} = [];
-            XvalTime{1} = [];
-            spikeTraining = currSpikes;
-            configColl = ConfigColl();
-
-                        
-            fitResults=FitResult(nCopy,labels,numHist,histObj,ensHistObj,lambda,b, dev, stats,AIC,BIC,logll(end),configColl,XvalData,XvalTime,distrib);
-            DTCorrection=1;
-            makePlot=0;
-            Analysis.KSPlot(fitResults,DTCorrection,makePlot);
-            Analysis.plotInvGausTrans(fitResults,makePlot);
-            Analysis.plotFitResidual(fitResults,[],makePlot);
-                %fitResults.computePlotParams;
-            
-        
-            
+            fitResults = nstat.decoding.SSGLM.fitResult(fitType,psthResult.neuronNumber,dN,HkAll,A,x0,xK,WK,Wku,Qhat,gammahat,windowTimes,delta);
         end
-        
-        
+
+
         function [psth, histSignal, psthResult] = psthGLM(nstCollObj, basisWidth,history,fitType,selectorArray,minTime,maxTime,sampleRate)
             % sampleRate is the sample rate of the unit-pulse basis. It
             % defaults to the collection's sample rate, so each pulse is

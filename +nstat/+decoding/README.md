@@ -13,7 +13,8 @@ Every cluster class:
 ```matlab
 [x_p, W_p] = nstat.decoding.PPAF.PPDecode_predict(x_u, W_u, A, Q);
 [x_u, W_u] = nstat.decoding.PPHF.PPHybridFilter(...);
-results    = nstat.decoding.SSGLM.PPSS_EMFB(trial, cfg, sampleRate);
+[xK, WK, Wku, Q, gamma, fit] = nstat.decoding.SSGLM.PPSS_EMFB(A, Q0, x0, dN, ...
+    fitType, delta, gamma0, windowTimes, numBasis, neuronName);
 ```
 
 Legacy `DecodingAlgorithms.PPDecode_*`, `DecodingAlgorithms.PPSS_*`, and `DecodingAlgorithms.mPPCO_*` calls still work but emit a one-time `nSTAT:deprecated:DecodingAlgorithms` warning routing the caller to the package class.

@@ -131,6 +131,18 @@ classdef testExampleDataLocation < matlab.unittest.TestCase
             tc.verifyEqual(listFiles(fullfile(toolboxDir, 'data')), {'README.md'});
         end
 
+        function testDataFilesInHelpfilesAreNotLfsPointers(tc)
+            % A copy made without Git LFS has a short text file in place of
+            % each file that is stored there (see .gitattributes).
+            helpDir = fullfile(fileparts(which('nSTAT_Install')), 'helpfiles');
+            files = dir(fullfile(helpDir, '*.mat'));
+            tc.assertNotEmpty(files);
+            for iFile = 1:numel(files)
+                content = fileread(fullfile(helpDir, files(iFile).name));
+                tc.verifyTrue(startsWith(content, 'MATLAB'), files(iFile).name);
+            end
+        end
+
         function testExamplesDoNotTakeTheCodeFolderFromTheData(tc)
             % The examples change to the toolbox folder. If the data are
             % inside another copy of nSTAT, a folder taken from the data

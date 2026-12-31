@@ -2,3 +2,8 @@
 * -text
 *.mat filter=lfs diff=lfs merge=lfs -text
 *.slxc filter=lfs diff=lfs merge=lfs -text
+# Two small files that the examples load. They are stored in Git itself: a copy
+# made without Git LFS (GitHub's ZIP file, or a machine without git-lfs) has
+# only a short text file in place of each file that is stored in LFS.
+helpfiles/CovariateSample.mat -filter -diff -merge
+helpfiles/paperHybridFilterExample.mat -filter -diff -merge

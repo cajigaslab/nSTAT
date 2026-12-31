@@ -17,6 +17,12 @@
   data folder as the toolbox folder and changed to it. With the data inside
   another copy of nSTAT, MATLAB would have run the classes of that copy.
 - Paper Example 5 no longer needs the dataset. It never read it.
+- **Example 5 runs in a copy made without Git LFS.** `CovariateSample.mat`
+  and `paperHybridFilterExample.mat` in `helpfiles` were stored in Git LFS.
+  GitHub's ZIP file, or a clone on a machine without git-lfs, had a short text
+  file in place of each, so paper Example 5, `nSTATPaperExamples`,
+  `HybridFilterExample`, `CovCollExamples` and `TrialExamples` stopped with
+  "Unable to read file". The two files (97 KB) are now stored in Git itself.
 
 ## v1.7.0 — 27-Dec-2026
 

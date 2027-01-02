@@ -12,7 +12,10 @@ your analysis again if you used one of these:**
 - the point process residual (`plotResults`, `plotResidual`,
   `Analysis.computeFitResidual`) or the burst measure `Lstatistic`
 
-In other recordings, the coefficients, AIC, BIC and KS tests do not change.
+In other recordings, the coefficients, AIC and BIC do not change. The KS test
+changes slightly where a recording has more than 500,000 time bins and one of
+them holds two spikes or more, because the test then doubles the sample rate.
+In Example 1 of the paper (14 minutes at 1 kHz) it changes by less than 0.001.
 
 ### Spike counts per time bin
 
@@ -20,8 +23,8 @@ In other recordings, the coefficients, AIC, BIC and KS tests do not change.
   bin width before it counted the bins (30 Hz: 0.0333 s), and since v1.4.0 it
   made a million bins at most. The GLM then fitted the spikes to covariates
   from another moment, up to minutes away. With a true effect of 1, the fit
-  gave 0.00 for 1100 s at 1 kHz and 0.04 for 1400 s at 30 Hz. It now gives
-  1.00 and 1.01. The help page `AnalysisExamples2` compares the toolbox with a
+  gave 0.01 for 1100 s at 1 kHz and 0.06 for 1400 s at 30 Hz. It now gives
+  0.98 for both. The help page `AnalysisExamples2` compares the toolbox with a
   plain regression: apart from the constant, which depends on the bin width,
   the coefficients differed by up to 6.3 and now agree to 0.03.
 - **A fit stops when spikes and covariates do not match.** Since v1.4.0

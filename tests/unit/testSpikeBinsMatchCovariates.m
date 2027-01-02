@@ -78,8 +78,19 @@ classdef testSpikeBinsMatchCovariates < matlab.unittest.TestCase
             tc.verifyEqual(residual.data(2:end), counts(2:end) - 0.2, 'AbsTol', 1e-9);
         end
 
+        function testKSTestWithTwoSpikesInABinKeepsTheSpikeTimes(tc)
+            % It doubles the sample rate, so 600 s need 1.2 million bins.
+            time = (0:600000)'/1000;
+            lambda = Covariate(time, 2*ones(size(time)), '\lambda', ...
+                'time', 's', 'Hz', {'\lambda_{1}'});
+            nst = tc.train([10 10.0004 200.0035 599.9995], 1000, 600);
+            rescaled = Analysis.computeKSStats(nst, lambda);
+            binned = [10 10.0005 200.0035 599.9995]; % bins of 0.5 ms
+            tc.verifyEqual(rescaled, 2*diff([0 binned])', 'AbsTol', 1e-6);
+        end
+
         function testGLMFindsTheEffectOfACovariate(tc, recording)
-            % Through v1.8.0: 0.04 at 30 Hz and 0.00 at 1 kHz. It is 1.
+            % Through v1.8.0: 0.06 at 30 Hz and 0.01 at 1 kHz. It is 1.
             [~, b] = Analysis.GLMFit(tc.trial(recording(1), recording(2), 1), 1, 1, 'GLM');
             tc.verifyEqual(recording(1)*exp(b(1)), 5, 'RelTol', 0.05);
             tc.verifyEqual(b(2), 1, 'AbsTol', 0.06);

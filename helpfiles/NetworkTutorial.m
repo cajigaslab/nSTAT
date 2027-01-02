@@ -271,9 +271,9 @@ text( 1,-0.6, sprintf('S_2=%+g', S2_gain),'HorizontalAlignment','center');
 text(-1, 1.05, sprintf('H=[%s]', sprintf('%g ',H_kernel)),'HorizontalAlignment','center','Color',[0.4 0.4 0.4]);
 text( 1, 1.05, sprintf('H=[%s]', sprintf('%g ',H_kernel)),'HorizontalAlignment','center','Color',[0.4 0.4 0.4]);
 % Ensemble arrows (curved-ish with quiver)
-quiver(-0.7, 0.12,  1.4, 0, 0, 'Color',[0 0.5 0],'LineWidth',1.5,'MaxHeadSize',0.25);
+quiver( 0.7, 0.12, -1.4, 0, 0, 'Color',[0 0.5 0],'LineWidth',1.5,'MaxHeadSize',0.25);
 text(0, 0.3, sprintf('E_{1\\leftarrow 2}=%+g', E1_gain),'HorizontalAlignment','center','Color',[0 0.5 0]);
-quiver( 0.7,-0.12, -1.4, 0, 0, 'Color',[0.6 0 0],'LineWidth',1.5,'MaxHeadSize',0.25);
+quiver(-0.7,-0.12,  1.4, 0, 0, 'Color',[0.6 0 0],'LineWidth',1.5,'MaxHeadSize',0.25);
 text(0, -0.3, sprintf('E_{2\\leftarrow 1}=%+g', E2_gain),'HorizontalAlignment','center','Color',[0.6 0 0]);
 title('Two-neuron connectivity (workspace-synced)');
 

@@ -968,7 +968,9 @@ end
  % lambda: candidate conditional intensity function evaluated on the time
  % interval of the spike train.
  % windowSize: the size of the window over which to compute the
- % residual.
+ % residual. Default .01 s, also for the Residual of a FitResult. Use
+ % 1/lambda.sampleRate for one value per time bin, for example to find
+ % the lag of a stimulus.
  % M: the point process residual (a Covariate object).
  %
  if(nargin<3 || isempty(windowSize))

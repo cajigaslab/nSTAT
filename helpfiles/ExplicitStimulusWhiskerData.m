@@ -47,10 +47,13 @@ cfgColl= ConfigColl(c);
 results = Analysis.RunAnalysisForAllNeurons(trial,cfgColl,0);
 
 % Find Stimulus Lag (look for peaks in the cross-covariance function less
-% than 1 second
+% than 1 second). results.Residual has one value per 10 ms; the lag needs
+% one value per time bin.
+residual = Analysis.computeFitResidual(results.neuralSpikeTrain,...
+    results.lambda,1/sampleRate);
 figure;
-results.Residual.xcov(stim).windowedSignal([0,1]).plot;
-[m,ind,ShiftTime] = max(results.Residual.xcov(stim).windowedSignal([0,1]));
+residual.xcov(stim).windowedSignal([0,1]).plot;
+[m,ind,ShiftTime] = max(residual.xcov(stim).windowedSignal([0,1]));
 %Allow for shifts of less than 1 second
 stim = Covariate(time,stimData,'Stimulus','time','s','V',{'stim'});
 stim = stim.shift(ShiftTime);
@@ -152,9 +155,9 @@ results =Analysis.computeHistLagForAll(trial,windowTimes,...
 
 KSind = find(results{1}.KSStats.ks_stat == min(results{1}.KSStats.ks_stat));
 AICind = find((results{1}.AIC(2:end)-results{1}.AIC(1))== ...
-               min(results{1}.AIC(2:end)-results{1}.AIC(1)));
+               min(results{1}.AIC(2:end)-results{1}.AIC(1))) +1;
 BICind = find((results{1}.BIC(2:end)-results{1}.BIC(1))== ...
-               min(results{1}.BIC(2:end)-results{1}.BIC(1)));
+               min(results{1}.BIC(2:end)-results{1}.BIC(1))) +1;
 if(AICind==1)
     AICind=inf; 
 end

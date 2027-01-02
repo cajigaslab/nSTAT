@@ -130,7 +130,7 @@ Use `copySignal` / `nstCopy` to get a deep copy.
 | `Covariate` | Named multivariate signal used as GLM regressor | `Covariate.m` | Extends `SignalObj`. |
 | `CovColl` | Collection of `Covariate`s | `CovColl.m` (976 LOC) | Mask-based subsetting. |
 | `ConfidenceInterval` | CI ribbon attached to a signal | `ConfidenceInterval.m` | Extends `SignalObj`. |
-| `nspikeTrain` | Single spike train (point process) | `nspikeTrain.m` (1043 LOC) | Carries `sigRep` SignalObj at chosen `binwidth`. Default binwidth = 1 ms. |
+| `nspikeTrain` | Single spike train (point process) | `nspikeTrain.m` (945 LOC) | Carries `sigRep` SignalObj at chosen `binwidth`. Default binwidth = 1 ms. |
 | `nstColl` | Collection of `nspikeTrain`s | `nstColl.m` (1613 LOC) | Neuron mask. Indexed via `getNST(i)`. |
 | `Events` | Labeled experimental marks (trial onsets, stim times) | `Events.m` | |
 | `History` | Spike-history basis (windows over past spikes) | `History.m` | Used by `Trial` for self- and ensemble-history. |

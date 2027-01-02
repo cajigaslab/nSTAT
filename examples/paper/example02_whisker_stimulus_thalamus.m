@@ -101,12 +101,16 @@ clear cfg;
 cfg{1} = TrialConfig({{'Baseline', 'constant'}}, sampleRate, selfHist, neighborHist);
 cfg{1}.setName('Baseline');
 baselineResults = Analysis.RunAnalysisForAllNeurons(trial, ConfigColl(cfg), 0);
+% baselineResults.Residual has one value per 10 ms; the lag needs one value
+% per time bin.
+residual = Analysis.computeFitResidual(baselineResults.neuralSpikeTrain, ...
+    baselineResults.lambda, 1/sampleRate);
 
 fig = figure('Position', [100 100 opts.WidthPx opts.HeightPx]);
 subplot(7,2,[1 3 5]);
-baselineResults.Residual.xcov(stim).windowedSignal([0, 1]).plot;
+residual.xcov(stim).windowedSignal([0, 1]).plot;
 ylabel('');
-[peakVal, ~, shiftTime] = max(baselineResults.Residual.xcov(stim).windowedSignal([0, 1]));
+[peakVal, ~, shiftTime] = max(residual.xcov(stim).windowedSignal([0, 1]));
 title(sprintf('Cross Correlation Function - Peak at t=%g sec', shiftTime), ...
     'FontWeight', 'bold', 'FontSize', 12, 'FontName', 'Arial');
 hold on;

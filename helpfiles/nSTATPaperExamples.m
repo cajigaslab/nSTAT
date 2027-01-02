@@ -321,15 +321,18 @@ cfgColl= ConfigColl(c);
 results = Analysis.RunAnalysisForAllNeurons(trial,cfgColl,0);
 
 % Find Stimulus Lag (look for peaks in the cross-covariance function less
-% than 1 second
+% than 1 second). results.Residual has one value per 10 ms; the lag needs
+% one value per time bin.
+residual = Analysis.computeFitResidual(results.neuralSpikeTrain,...
+    results.lambda,1/sampleRate);
 scrsz = get(0,'ScreenSize');
 h=figure('Position',[scrsz(3)*.1 scrsz(4)*.1 scrsz(3)*.8 scrsz(4)*.8]);
                 
 subplot(7,2,[1 3 5])
-results.Residual.xcov(stim).windowedSignal([0,1]).plot;
+residual.xcov(stim).windowedSignal([0,1]).plot;
 
 ylabel('');
-[m,ind,ShiftTime] = max(results.Residual.xcov(stim).windowedSignal([0,1]));
+[m,ind,ShiftTime] = max(residual.xcov(stim).windowedSignal([0,1]));
 title(['Cross Correlation Function - Peak at t=' num2str(ShiftTime) ' sec'],'FontWeight','bold',...
             'FontSize',12,...
             'FontName','Arial'); 

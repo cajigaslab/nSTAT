@@ -1,5 +1,51 @@
 # nSTAT Release Notes
 
+## Unreleased
+
+Corrected long recordings and recordings at 30 or 60 Hz. **Results change. Run
+your analysis again if you used one of these:**
+
+- a recording of more than a million time bins (1000 s at 1 kHz; wrong since
+  v1.4.0)
+- a sample rate whose bin width is not a short decimal, such as 30, 60, 300 or
+  512 Hz (wrong since April 2017)
+- the point process residual (`plotResults`, `plotResidual`,
+  `Analysis.computeFitResidual`) or the burst measure `Lstatistic`
+
+In other recordings, the coefficients, AIC, BIC and KS tests do not change.
+
+### Spike counts per time bin
+
+- **Spikes and covariates are on the same time grid.** `getSigRep` rounded the
+  bin width before it counted the bins (30 Hz: 0.0333 s), and since v1.4.0 it
+  made a million bins at most. The GLM then fitted the spikes to covariates
+  from another moment, up to minutes away. With a true effect of 1, the fit
+  gave 0.00 for 1100 s at 1 kHz and 0.04 for 1400 s at 30 Hz. It now gives
+  1.00 and 1.01. The help page `AnalysisExamples2` compares the toolbox with a
+  plain regression: apart from the constant, which depends on the bin width,
+  the coefficients differed by up to 6.3 and now agree to 0.03.
+- **A fit stops when spikes and covariates do not match.** Since v1.4.0
+  `Analysis.GLMFit` cut both to the shorter length, and this hid the fault.
+  One sample of difference at the end of a trial is still allowed. It is now
+  cut in each trial; before, it would have shifted the spikes of the trials
+  after it.
+- **`getSigRep` returns bins of the width that you ask for.** It returned the
+  bins that it had stored before. So the residual was computed over single
+  bins, not over windows of 10 ms, and a bad model had almost the same residual
+  as a good one. `Lstatistic` depended on the order of the calls.
+- **`FitResult.Residual` has one value per 10 ms**, not one per time bin. To
+  find the lag of a stimulus from it, ask for single bins:
+  `Analysis.computeFitResidual(spikes, lambda, 1/sampleRate)`. The whisker
+  examples do this, and their lag is still 119 ms.
+- Long recordings are binned faster, in one step instead of a loop over the
+  bins.
+
+### Help pages
+
+- `ExplicitStimulusWhiskerData` uses the history windows with the lowest AIC
+  or BIC. It used one window fewer.
+- `NetworkTutorial`: the two arrows between the neurons pointed the wrong way.
+
 ## v1.8.0 — 31-Dec-2026
 
 Corrected state-space GLM (results change), and a release check that fails

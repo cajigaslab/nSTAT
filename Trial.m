@@ -569,7 +569,7 @@ classdef Trial <handle
            else
                matrices = cell(1, length(neuronIndex));
                for i=1:length(neuronIndex)
-                    matrices{i} = zeros(length(tObj.nspikeColl.getNST(neuronIndex(i)).sigRep.time),0);
+                    matrices{i} = zeros(length(tObj.nspikeColl.getNST(neuronIndex(i)).getSigRep.time),0);
                end
            end
         end

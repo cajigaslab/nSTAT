@@ -384,167 +384,71 @@ classdef nspikeTrain < handle
             %
             % maxTime : defaults to nstObj.maxTime if argument missing or
             %           empty.
-            %if(nargin==1)
-            %    sigRep = nstObj.sigRep;
-            %else
-                % varargin: xlabelval, xunits, yunits,dataLabels
-                if((nargin<4) || isempty(maxTime))
-                    maxTime=nstObj.maxTime;
+            %
+            % The bins are centered on minTime, minTime+binwidth, ...,
+            % maxTime: bin k and sample k of a covariate with the same
+            % sampleRate, minTime and maxTime are at the same time.
+            if((nargin<4) || isempty(maxTime))
+                maxTime=nstObj.maxTime;
+            end
+            if((nargin<3) || isempty(minTime))
+                minTime=nstObj.minTime;
+            end
+            if((nargin<2) || isempty(binwidth))
+                binwidth=1/nstObj.sampleRate;
+            end
+            duration=maxTime-minTime; %empty if one of them is empty
+            if(~isfinite(binwidth) || binwidth<=0) %no usable sampleRate
+                if(~isempty(duration) && isfinite(duration) && duration>0)
+                    binwidth=duration/(1e6-1);
+                else
+                    binwidth=1/max(nstObj.sampleRate,1);
                 end
-                if((nargin<3) || isempty(minTime))
-                    minTime=nstObj.minTime;
-                end
-                maxBinsSigRep = 1e6;
-                if((nargin<2) || isempty(binwidth))
-                    binwidth=1/nstObj.sampleRate; 
-                    precision =2*ceil(log10(nstObj.sampleRate));
-                    precision=max(0,precision);
-                    binwidth = round(binwidth,precision); % FIX: replaced roundn (Mapping Toolbox) with round (core MATLAB)
-                end
-                precision =2*ceil(log10(1/binwidth));
-                precision=max(0,precision);
-                binwidth = round(binwidth,precision); 
+            end
 
-                if(and(~isempty(maxTime),~isempty(minTime)))
-                    duration = maxTime-minTime;
-                    if isfinite(duration) && duration>0 && isfinite(binwidth) && binwidth>0
-                        estBins = duration./binwidth + 1;
-                        if ~isfinite(estBins) || estBins > maxBinsSigRep
-                            binwidth = duration./(maxBinsSigRep-1);
-                            precision =2*ceil(log10(1/binwidth));
-                            precision=max(0,precision);
-                            binwidth = round(binwidth,precision);
-                        end
-                    end
-                end
-                if(~isfinite(binwidth) || binwidth<=0)
-                    duration = maxTime-minTime;
-                    if isfinite(duration) && duration>0
-                        binwidth = duration./(maxBinsSigRep-1);
-                    else
-                        binwidth = 1/max(nstObj.sampleRate,1);
-                    end
-                end
-
-                if(and(~isempty(maxTime),~isempty(minTime)))
-                %                     timeVec=linspace(minTime,maxTime,ceil((1/binwidth)*abs(maxTime-minTime)/binwidth)*binwidth+1); %scaling by binwidth to avoid roundoff error
-                numBins=floor((maxTime-minTime)./binwidth +1);
+            if(isempty(duration))
+                numBins=0;
+            else
+                % Count the bins with the binwidth asked for. A rounded one
+                % (30 Hz: 0.0333 s) or a limit on the number of bins puts
+                % bin k and sample k of the covariates at different times,
+                % and the GLM then pairs the spikes with covariates from
+                % another moment. The .001 keeps round-off in the time
+                % stamps from costing the last bin.
+                numBins=floor(duration/binwidth+1.001);
                 if(~isfinite(numBins) || numBins<2)
                     numBins=2;
                 end
-                if(numBins>maxBinsSigRep)
-                    numBins=maxBinsSigRep;
-                end
-                timeVec=linspace(minTime,maxTime,numBins);%:binwidth:maxTime;
-                if(numel(timeVec)>1)
-                    binwidth = mean(diff(timeVec));
-                end
-                windowTimes=[minTime-binwidth/2 timeVec+binwidth/2];
+            end
+
+            stored=nstObj.sigRep;
+            if(~isempty(stored) && numBins>0 && length(stored.time)==numBins && ...
+                    stored.time(1)==minTime && stored.time(end)==maxTime)
+                sigRep=stored.copySignal; %these bins are already counted
+            else
+                if(numBins==0)
+                    timeVec=[];
+                    data=zeros(1,0);
                 else
-                  timeVec = [];
-                  windowTimes=[];
+                    timeVec=linspace(minTime,maxTime,numBins);
+                    halfBin=mean(diff(timeVec))/2;
+                    windowTimes=[minTime-halfBin timeVec+halfBin];
+                    % Rounding avoids comparison errors due to differences
+                    % in non-significant digits
+                    precision=max(0,2*ceil(log10(1/binwidth)));
+                    precision=max(0,2*ceil(log10(1/round(binwidth,precision))));
+                    spikeTimes=round(nstObj.spikeTimes,precision);
+                    windowTimes=round(windowTimes,precision+1);
+                    data=histcounts(spikeTimes,windowTimes); %[a,b), the last bin [a,b]
                 end
-                data=zeros(length(timeVec),1);
-                  
-
-    
-                  %If we already have the right signal representation they dont
-                  %waste time.
-                   if(~isempty(nstObj.sigRep))
-                        if((nstObj.sigRep.sampleRate==nstObj.sampleRate) && min(nstObj.sigRep.time)==minTime && max(nstObj.sigRep.time)==maxTime)
-                             sigRep = nstObj.sigRep.copySignal;
-                        else %create the appropriate representation
-
-                            spikeTimes = nstObj.spikeTimes;
-%                             spikeTimes = round(spikeTimes*nstObj.sampleRate*2)/(nstObj.sampleRate*2);
-                            spikeTimes = round(spikeTimes,precision);
-%                             windowTimes    = round(windowTimes*nstObj.sampleRate*2)/(2*nstObj.sampleRate);
-                            windowTimes    = round(windowTimes,precision+1);
-                            lwindowTimes = length(windowTimes);
-                            for j=1:length(timeVec) %number of bins
-                                if(j==(lwindowTimes-1))
-                                    tempSpikes=spikeTimes(spikeTimes>=windowTimes(j));
-                                    data(j)=sum(tempSpikes<=windowTimes(j+1));
-%                                     data(j) = sum((spikeTimes>=windowTimes(j) & spikeTimes<=windowTimes(j+1)));
-                                elseif(j>floor(lwindowTimes/2))
-                                    tempSpikes=spikeTimes(spikeTimes>=windowTimes(j));
-                                    data(j)=sum(tempSpikes<windowTimes(j+1));
-%                                     data(j) = sum((spikeTimes>=windowTimes(j) & spikeTimes<windowTimes(j+1)));
-                                else
-                                    tempSpikes=spikeTimes(spikeTimes<windowTimes(j+1));
-                                    data(j)=sum(tempSpikes>=windowTimes(j));
-                                end
-                            end
-                        
-%                             tV=repmat(timeVec,[length(spikeTimes) 1]);
-%                             sT=repmat(spikeTimes',[1 length(timeVec)-1]);
-%                             data= sT>=tV(:,1:end-1) & sT<tV(:,2:end);
-%                             data(:,end)= sT(:,end)>=tV(:,end-1) & sT(:,end)<=tV(:,end);
-% %                             data=[sum(data) 0];
-                         
-                            sigRep = SignalObj(timeVec, data',nstObj.name,nstObj.xlabelval, nstObj.xunits, nstObj.yunits, nstObj.dataLabels);
-                            nstObj.sigRep = sigRep;
-                            if(max(sigRep.data)>1)
-                                nstObj.isSigRepBin=0;
-                            else
-                                nstObj.isSigRepBin=1;
-                            end
-%                             nstObj.isSigRepBin=nstObj.isSigRepBinary;
-                        end 
-                   else
-                        %rounding avoids comparison errors due to
-                        %differences in non-significant digits
-                        spikeTimes = nstObj.spikeTimes;
-%                             spikeTimes = round(spikeTimes*nstObj.sampleRate*2)/(nstObj.sampleRate*2);
-                        spikeTimes = round(spikeTimes,precision);
-%                             windowTimes    = round(windowTimes*nstObj.sampleRate*2)/(2*nstObj.sampleRate);
-                        windowTimes    = round(windowTimes,precision+1);
-                        lwindowTimes = length(windowTimes);
-                        %                         ltimeVec = length(timeVec);
-                        for j=1:length(timeVec) %number of bins
-                            if(j==(lwindowTimes)-1)
-                                tempSpikes=spikeTimes(spikeTimes>=windowTimes(j));
-                                data(j)=sum(tempSpikes<=windowTimes(j+1));
-                        %                                     data(j) = sum((spikeTimes>=windowTimes(j) & spikeTimes<=windowTimes(j+1)));
-                            elseif(j>floor(lwindowTimes/2))
-                                tempSpikes=spikeTimes(spikeTimes>=windowTimes(j));
-                                data(j)=sum(tempSpikes<windowTimes(j+1));
-                        %                                     data(j) = sum((spikeTimes>=windowTimes(j) & spikeTimes<windowTimes(j+1)));
-                            else
-                                tempSpikes=spikeTimes(spikeTimes<windowTimes(j+1));
-                                data(j)=sum(tempSpikes>=windowTimes(j));
-                            end
-                        end
-                    
-%                         timeVec    = round(timeVec*nstObj.sampleRate)/nstObj.sampleRate;
-%                         for j=1:length(timeVec)-1 %number of bins
-%                             if(j==(length(timeVec)-1))
-%                                     data(j) = sum((spikeTimes>=timeVec(j) & spikeTimes<=timeVec(j+1)));
-%                             else
-%                                     data(j) = sum((spikeTimes>=timeVec(j) & spikeTimes<timeVec(j+1)));
-%                             end
-%                         end
-%                          tV=repmat(timeVec,[length(spikeTimes) 1]);
-%                          sT=repmat(spikeTimes',[1 length(timeVec)-1]);
-%                          data= sT>=tV(:,1:end-1) & sT<tV(:,2:end);
-%                          data(:,end)= sT(:,end)>=tV(:,end-1) & sT(:,end)<=tV(:,end);
-%                          data=[sum(data) 0];
-                        
-                        sigRep = SignalObj(timeVec, data',nstObj.name,nstObj.xlabelval, nstObj.xunits, nstObj.yunits, nstObj.dataLabels);
-                        nstObj.sigRep = sigRep;
-                        if(max(sigRep.data)>1)
-                            nstObj.isSigRepBin=0;
-                        else
-                            nstObj.isSigRepBin=1;
-                        end
-                    end
-                    nstObj.sigRep = sigRep;
-                    if(max(sigRep.data)>1)
-                        nstObj.isSigRepBin=0;
-                    else
-                        nstObj.isSigRepBin=1;
-                    end
-            %end
+                sigRep=SignalObj(timeVec,data,nstObj.name,nstObj.xlabelval,nstObj.xunits,nstObj.yunits,nstObj.dataLabels);
+            end
+            nstObj.sigRep=sigRep;
+            if(max(sigRep.data)>1)
+                nstObj.isSigRepBin=0;
+            else
+                nstObj.isSigRepBin=1;
+            end
         end
         function maxBinSize=getMaxBinSizeBinary(nstObj)
             % maxBinSize=getMaxBinSizeBinary(nstObj)
@@ -887,10 +791,8 @@ classdef nspikeTrain < handle
 %                   answer=1;
 %               end      
 %             else
-              if(isempty(nstObj.sigRep) || (nstObj.sampleRate~=nstObj.sigRep.sampleRate))
-                  nstObj.getSigRep;
-              end
-              if(max(nstObj.sigRep.data)>1)
+              sig=nstObj.getSigRep; %the stored one can have other bins
+              if(max(sig.data)>1)
                   answer=0;
               else
                   answer=1;

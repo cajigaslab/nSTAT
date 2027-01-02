@@ -536,15 +536,31 @@ end
  %If performing batchMode analysis, this stacks up the
  %corresponding spike vectors and the design matrices
  for i=1:length(indices)
+ yTrial=tObj.getSpikeVector(indices(i));
+ XTrial=tObj.getDesignMatrix(indices(i));
+ timeTrial=tObj.getCov(1).time;
+ % Rounding at the end of a trial can make one sample of difference. More
+ % means two time grids: cutting to the shorter length would pair the
+ % spikes with covariates from another time.
+ nObs=min(size(XTrial,1),size(yTrial,1));
+ if(max(size(XTrial,1),size(yTrial,1))>nObs+1)
+ error('nSTAT:TimeGridMismatch',...
+ ['The spikes of neuron %d have %d bins and its covariates have %d '...
+ 'samples. They are not on the same time grid.'],...
+ indices(i),size(yTrial,1),size(XTrial,1));
+ end
+ yTrial=yTrial(1:nObs,:);
+ XTrial=XTrial(1:nObs,:);
+ timeTrial=timeTrial(1:min(length(timeTrial),nObs));
  if(i==1)
- y=tObj.getSpikeVector(indices(i));
- X=tObj.getDesignMatrix(indices(i));
- lambdaTime = tObj.getCov(1).time;
+ y=yTrial;
+ X=XTrial;
+ lambdaTime = timeTrial;
  else
- y=[y; tObj.getSpikeVector(indices(i))];
- X=[X; tObj.getDesignMatrix(indices(i))];
+ y=[y; yTrial];
+ X=[X; XTrial];
  offset = max(lambdaTime)+1/tObj.sampleRate;
- lambdaTime = [lambdaTime; (tObj.getCov(1).time +offset)];
+ lambdaTime = [lambdaTime; (timeTrial+offset)];
  
  end
  end
@@ -559,15 +575,6 @@ end
 % end
 % size(X)
 % size(y)
- y = y(:);
- if(size(X,1)~=numel(y))
- nObs = min(size(X,1),numel(y));
- X = X(1:nObs,:);
- y = y(1:nObs);
- if(exist('lambdaTime','var') && ~isempty(lambdaTime))
- lambdaTime = lambdaTime(1:min(numel(lambdaTime),nObs));
- end
- end
 
  if(strcmp(Algorithm,'GLM'))
  distribution = 'poisson';
